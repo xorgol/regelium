@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Oathkeep</title>
+<meta name="description" content="A medieval strategy game for one. Guard your sovereign, topple theirs.">
+<meta name="theme-color" content="#2a1c14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Oathkeep">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="map" aria-label="Battlefield"></canvas>
+<div id="hud" hidden>
+  <header id="top"><div id="res"></div><button id="menuBtn" class="ico" aria-label="Pause and menu"></button></header>
+  <div id="toasts" aria-live="polite"></div>
+  <aside id="coach" hidden></aside>
+  <nav id="quick"></nav>
+  <canvas id="mini" aria-label="Map overview"></canvas>
+  <section id="panel" hidden></section>
+  <div id="bar" hidden></div>
+</div>
+<main id="screen"></main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
