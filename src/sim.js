@@ -303,9 +303,14 @@ function moveTo(G, u, rect, reach) { // 1 arrived, 0 walking, -1 cannot get ther
   if (!u.path || drift > (d < 4 ? .6 : 2.5)) {
     if (G.budget <= 0) return 0; G.budget--;
     if (u.tries++ > 6) { u.tries = 0; return -1; }
-    const r = G.pather.find(u.x, u.y, rect, Math.max(.01, reach), G.pass[u.o]);
+    // The pather works on tile centres. For an exact spot, path to the centre of
+    // its tile, then walk the last step to the spot itself.
+    const spot = reach < .5, cx = (rect.x0 | 0) + .5, cy = (rect.y0 | 0) + .5;
+    const r = G.pather.find(u.x, u.y, spot ? { x0: cx, y0: cy, x1: cx, y1: cy } : rect, spot ? .01 : reach, G.pass[u.o]);
     u.path = r.pts; u.pi = 0; u.pf = r.full; u.pg = [rect.x0, rect.y0]; u.sx = u.x; u.sy = u.y; u.st = G.tick;
-    if (r.full && reach < .5) { if (u.path.length) u.path.splice(-2, 2); u.path.push(rect.x0, rect.y0); }
+    // already on the right tile but not close enough: step to its centre
+    if (r.full && !spot && !u.path.length) u.path.push((u.x | 0) + .5, (u.y | 0) + .5);
+    if (r.full && spot) { if (u.path.length) u.path.splice(-2, 2); u.path.push(rect.x0, rect.y0); }
   }
   if (u.pi >= u.path.length) { const full = u.pf; u.path = null; if (!full) { u.tries = 0; return -1; } return 0; }
   const spd = stat(G, u).spd * (u.buff > G.tick ? 1.15 : 1) * TICK;
@@ -471,9 +476,11 @@ function stepFarm(G, u) {
   if (!b || b.t !== 'farm') { const f = freeFarm(G, u.o, u.x, u.y); return setOrder(u, f ? { k: 'farm', id: f.id } : null); }
   const w = farmerOf(G, b); if (w && w !== u) { const f = freeFarm(G, u.o, u.x, u.y); return setOrder(u, f ? { k: 'farm', id: f.id } : null); }
   b.wkr = u.id; const a = ((G.tick / 70) | 0) + u.id, px = b.x + 1.5 + Math.cos(a * 2.4) * .9, py = b.y + 1.5 + Math.sin(a * 2.4) * .9;
-  const m = moveTo(G, u, { x0: px, y0: py, x1: px, y1: py }, .3); if (m < 0) return setOrder(u, null);
-  if (rectDist(u.x, u.y, rectOf(b)) <= 0) {
-    if (m === 1) u.act = 'work'; if (!u.carry) u.carry = { r: 'food', n: 0 }; u.carry.n += gatherRate(G, u, 'food') * .85;
+  const m = moveTo(G, u, { x0: px, y0: py, x1: px, y1: py }, .3), inside = rectDist(u.x, u.y, rectOf(b)) <= 0;
+  if (m === 1 || (m < 0 && inside)) { u.tries = 0; o.fail = 0; } // one awkward spot is no reason to stop farming
+  else if (m < 0 && (o.fail = (o.fail || 0) + 1) > 4) return setOrder(u, null);
+  if (inside) {
+    if (m) u.act = 'work'; if (!u.carry) u.carry = { r: 'food', n: 0 }; u.carry.n += gatherRate(G, u, 'food') * .85;
     if ((G.tick + u.id) % 16 === 0) G.ev.push({ e: 'hoe', x: u.x, y: u.y });
   }
 }
