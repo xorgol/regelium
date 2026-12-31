@@ -1,8 +1,9 @@
+import { hypot } from './dmath.js';
 // A* over the tile grid. Goals are rectangles plus a reach, so "walk next to
 // this building" and "get within bow range" are the same query.
 export function rectDist(x, y, r) {
   const dx = Math.max(r.x0 - x, 0, x - r.x1), dy = Math.max(r.y0 - y, 0, y - r.y1);
-  return Math.hypot(dx, dy);
+  return hypot(dx, dy);
 }
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
@@ -62,7 +63,7 @@ export class Pather {
     return { pts, full };
   }
   clear(ax, ay, bx, by, pass) {
-    const d = Math.hypot(bx - ax, by - ay), k = Math.ceil(d * 4) || 1, n = this.n;
+    const d = hypot(bx - ax, by - ay), k = Math.ceil(d * 4) || 1, n = this.n;
     const ox = -(by - ay) / (d || 1) * .28, oy = (bx - ax) / (d || 1) * .28;
     for (let i = 1; i <= k; i++) {
       const x = ax + (bx - ax) * i / k, y = ay + (by - ay) * i / k;

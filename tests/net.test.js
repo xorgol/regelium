@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Host, Guest, cleanName, BUILD } from '../src/net.js';
+import { checksum, sovereignOf } from '../src/sim.js';
+
+// in-memory stand-in for the WebRTC link: JSON over an ordered queue with delay
+function wire(host, guest, net) {
+  const mk = () => ({ send(m) { if (!this.gone) net.push([net.t + 2, this.other, JSON.stringify(m)]); }, close() { if (this.gone) return; this.gone = true; const o = this.other; this.onclose?.(); if (!o.gone) o.close(); } });
+  const a = mk(), b = mk(); a.other = b; b.other = a; host.accept(a); a.onclose = () => host.drop(a); guest.attach(b); guest.hello(); return b;
+}
+const flush = net => { net.t++; const due = net.filter(m => m[0] <= net.t); for (const m of due) { net.splice(net.indexOf(m), 1); if (!m[1].gone) m[1].onmsg(JSON.parse(m[2])); } };
+function room(k, opt = {}) {
+  const net = Object.assign([], { t: 0, n: 0 }), log = [], hooks = i => ({ lobby: s => log[i].lobby = s, start: () => log[i].start = true, swap: () => log[i].swaps++, before() { }, after() { }, wait: w => log[i].wait = w, end: w => log[i].end = w, error: w => log[i].error = w });
+  for (let i = 0; i <= k; i++) log.push({ swaps: 0 }); const host = new Host(hooks(0), { name: 'Host', civ: 'landi' }, { map: 'heath', diff: 'knight', ...opt }), guests = [];
+  for (let i = 1; i <= k; i++) { const g = new Guest(hooks(i), { name: 'G' + i }); g.online = () => { }; guests.push(g); wire(host, g, net); }
+  const run = n => { for (let i = 0; i < n; i++) { host.pump(.1); for (const g of guests) if (g.phase === 'game' && !g.dead) g.pump(.1); flush(net); } }; for (let i = 0; i < 6; i++) flush(net); return { net, log, host, guests, run, hooks };
+}
+const settle = r => { for (let i = 0; i < 12; i++) { flush(r.net); for (const g of r.guests) if (!g.dead && g.phase === 'game') g.pump(.2); } };
+
+test('three players share one match and orders reach everyone', () => {
+  const r = room(2); assert.equal(r.log[1].lobby.players.length, 3); assert.equal(new Set(r.log[2].lobby.players.map(p => p.civ)).size, 3); r.host.set('ais', 1); r.host.start(3); r.run(30); assert.ok(r.log[2].start);
+  const g = r.guests[1], mine = g.G.units.filter(u => u.o === 2 && u.t === 'settler').map(u => u.id), s = g.G.P[2].start; assert.equal(g.G.human, 2);
+  for (let i = 0; i < 40; i++) { g.act({ t: 'move', ids: mine.slice(0, 4), x: s.x + i % 5, y: s.y - 3 }); r.host.act({ t: 'train', ids: r.host.G.blds.filter(b => b.t === 'hall' && !b.o).map(b => b.id), kind: 'unit', key: 'settler' }); r.guests[0].act({ t: 'stop', ids: mine }); r.run(25); }
+  settle(r); assert.ok(r.host.G.tick > 900); assert.equal(r.guests[0].G.tick, r.host.G.tick); for (const z of r.guests) assert.equal(checksum(z.G), checksum(r.host.G)); assert.equal(r.host.drift, undefined);
+  assert.ok(r.host.G.units.filter(u => !u.o && u.t === 'settler').length > 11);
+});
+test('a device that drifts is repaired', () => {
+  const r = room(1); r.host.start(5); r.run(50); r.guests[0].G.units[0].x += .5; r.guests[0].G.P[0].res.food += 9; r.run(80); settle(r); assert.equal(r.host.drift, 1); assert.equal(checksum(r.guests[0].G), checksum(r.host.G)); assert.ok(r.log[1].swaps >= 1);
+});
+test('a dropped player pauses the match, can return, or be replaced', () => {
+  const r = room(1); r.host.start(5); r.run(60); const g = r.guests[0]; g.lost = () => { }; g.link.close(); const t = r.host.G.tick; r.run(40); assert.equal(r.host.G.tick, t); assert.deepEqual(r.log[0].wait, ['G1']);
+  r.host.replaceMissing(); r.run(30); assert.ok(r.host.G.P[1].ai); assert.ok(r.host.G.tick > t); wire(r.host, g, r.net); r.run(40); settle(r); assert.equal(r.host.G.P[1].ai, null); assert.equal(checksum(g.G), checksum(r.host.G));
+  g.leave(); r.run(20); assert.ok(r.host.G.P[1].ai);
+});
+test('full, started and mismatched rooms refuse politely', () => {
+  const r = room(3), extra = () => { const g = new Guest({ error: w => g.err = w, lobby() { }, wait() { }, end() { } }, { name: 'X' }); wire(r.host, g, r.net); for (let i = 0; i < 6; i++) flush(r.net); return g; };
+  assert.match(extra().err, /full/); r.host.start(1); assert.match(extra().err, /started/); const l = { send: m => l.got = m, close() { } }; r.host.recv(l, { k: 'hello', build: BUILD + 'x', token: 'q' }); assert.match(l.got.why, /version/); assert.equal(cleanName('<img src=x onerror=1>'), 'img srcx onerr');
+});
+test('the match ends for everyone when one sovereign is left', () => { const r = room(1); r.host.start(5); r.run(20); r.guests[0].act({ t: 'resign' }); r.run(20); settle(r); assert.equal(r.host.G.over.winner, 0); assert.equal(r.guests[0].G.over.winner, 0); assert.ok(sovereignOf(r.guests[0].G, 0)); });

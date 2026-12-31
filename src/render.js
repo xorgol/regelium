@@ -14,7 +14,7 @@ export class View {
     this.G = G; const n = G.n; this.chunks = new Map(); this.fx = []; this.stumps = []; this.pings = [];
     const mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
     this.fog = mk(); this.fg = this.fog.getContext('2d'); this.fd = this.fg.createImageData(n, n); this.fv = new Float32Array(n * n).fill(1);
-    for (let i = 0; i < n * n; i++) { if (G.human < 0 || G.over) this.fv[i] = 0; const q = 1 - h2(i, 3) * .035; this.fd.data[i * 4] = 236 * q; this.fd.data[i * 4 + 1] = 221 * q; this.fd.data[i * 4 + 2] = 186 * q; }
+    for (let i = 0; i < n * n; i++) if (G.human < 0 || G.over) this.fv[i] = 0;
     this.mm = mk(); this.mmg = this.mm.getContext('2d'); this.md = this.mmg.createImageData(n, n); this.fogStep(true); this.miniStep();
   }
   resize() { const d = this.dpr = Math.min(2, window.devicePixelRatio || 1); this.w = this.cv.clientWidth; this.h = this.cv.clientHeight; this.cv.width = this.w * d; this.cv.height = this.h * d; this.mini.width = this.mini.clientWidth * d; this.mini.height = this.mini.clientHeight * d; }
@@ -47,20 +47,24 @@ export class View {
     this.chunks.set(k, c); return c;
   }
   fogStep(now) {
-    const G = this.G, d = this.fd.data, v = this.fv, all = G.human < 0 || G.over;
-    for (let i = 0; i < v.length; i++) { const t = all || G.vis[i] ? 0 : G.exp[i] ? .36 : 1, q = v[i]; v[i] = now ? t : Math.abs(t - q) < .02 ? t : q + (t - q) * .3; d[i * 4 + 3] = v[i] * 255; }
+    const G = this.G, d = this.fd.data, v = this.fv, all = G.human < 0 || G.over || !G.P[G.human].alive;
+    // 0 in sight, .5 explored but out of sight (cold grey wash), 1 unmapped (vellum)
+    for (let i = 0; i < v.length; i++) {
+      const t = all || G.vis[i] ? 0 : G.exp[i] ? .5 : 1, q = v[i], f = v[i] = now ? t : Math.abs(t - q) < .02 ? t : q + (t - q) * .35, k = Math.max(0, f * 2 - 1), w = 1 - h2(i, 3) * .035;
+      d[i * 4] = 38 + (236 * w - 38) * k; d[i * 4 + 1] = 42 + (221 * w - 42) * k; d[i * 4 + 2] = 58 + (186 * w - 58) * k; d[i * 4 + 3] = 255 * (f < .5 ? f * 1.16 : .58 + .42 * k);
+    }
     this.fg.putImageData(this.fd, 0, 0);
   }
   miniStep() {
-    const G = this.G, n = G.n, d = this.md.data, all = G.human < 0 || G.over, hx = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+    const G = this.G, n = G.n, d = this.md.data, all = G.human < 0 || G.over || !G.P[G.human].alive, hx = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
     this.pal ||= { f: FLAT.map(hx), r: [null, [84, 112, 58], [163, 38, 74], [240, 196, 60], [225, 222, 214]], c: COLORS.map(c => hx(c.base)) };
-    for (let i = 0; i < n * n; i++) { const e = all || G.exp[i], c = !e ? [226, 208, 170] : this.pal.r[G.res[i]] || this.pal.f[G.ter[i]], k = !e || all || G.vis[i] ? 1 : .8; d[i * 4] = c[0] * k; d[i * 4 + 1] = c[1] * k; d[i * 4 + 2] = c[2] * k; d[i * 4 + 3] = 255; }
+    for (let i = 0; i < n * n; i++) { const e = all || G.exp[i], c = !e ? [226, 208, 170] : this.pal.r[G.res[i]] || this.pal.f[G.ter[i]], dim = e && !all && !G.vis[i], m = dim ? (c[0] + c[1] + c[2]) / 3 : 0; for (let j = 0; j < 3; j++) d[i * 4 + j] = dim ? (c[j] * .45 + m * .55) * .5 : c[j]; d[i * 4 + 3] = 255; }
     const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) { const i = ((y | 0) * n + (x | 0)) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; } };
     for (const b of G.blds) if (all || b.o === G.human || b.seen) for (let j = 0; j < b.s; j++) for (let i = 0; i < b.s; i++) dot(b.x + i, b.y + j, this.pal.c[G.P[b.o].col]);
     for (const u of G.units) if (!u.gar && (u.o === G.human || this.sees(u))) { const c = this.pal.c[G.P[u.o].col]; dot(u.x, u.y, c); dot(u.x + 1, u.y, c); }
     this.mmg.putImageData(this.md, 0, 0);
   }
-  sees(u) { const G = this.G; return G.human < 0 || G.over || G.vis[(u.y | 0) * G.n + (u.x | 0)]; }
+  sees(u) { const G = this.G; return G.human < 0 || G.over || !G.P[G.human].alive || G.vis[(u.y | 0) * G.n + (u.x | 0)]; }
   drawMini(now) {
     const g = this.mg, W = this.mini.width, H = this.mini.height, n = this.G.n, k = W / (2 * n), kk = H / (2 * n);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false; g.setTransform(k, kk, -k, kk, W / 2, 0); g.drawImage(this.mm, 0, 0);
@@ -75,8 +79,9 @@ export class View {
     const L = c.x - this.w / 2 / c.z, R = c.x + this.w / 2 / c.z, T = c.y - this.h / 2 / c.z, B = c.y + this.h / 2 / c.z;
     for (let cy = 0; cy * CH < n; cy++) for (let cx = 0; cx * CH < n; cx++) { const [a, b] = iso(cx * CH, cy * CH); if (a + CH * 32 < L || a - CH * 32 > R || b + CH * 32 < T || b > B) continue; const s = this.chunk(cx, cy); if (s) g.drawImage(s, a - CH * 32 - 4, b - 4, s.width / CS, s.height / CS); else { g.fillStyle = FLAT[0]; g.beginPath(); g.moveTo(a, b); g.lineTo(a + CH * 32, b + CH * 16); g.lineTo(a, b + CH * 32); g.lineTo(a - CH * 32, b + CH * 16); g.fill(); } }
     g.setTransform(32 * k, 16 * k, -32 * k, 16 * k, ox, oy); g.drawImage(this.fog, 0, 0); g.setTransform(k, 0, 0, k, ox, oy);
+    if (!(G.human < 0 || G.over || !G.P[G.human].alive)) this.sightLine(L, R, T, B);
     const edge = (o, w, col) => { g.beginPath();[[-o, -o], [n + o, -o], [n + o, n + o], [-o, n + o]].forEach((p, i) => { const q = iso(...p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.lineWidth = w; g.strokeStyle = col; g.stroke(); }; edge(.12, 9, INK); edge(.12, 5, LEAF); edge(.7, 2, INK);
-    const all = G.human < 0 || G.over, put = (s, x, y) => g.drawImage(s.c, x - s.ox, y - s.oy, s.w, s.h), list = [];
+    const all = G.human < 0 || G.over || !G.P[G.human].alive, put = (s, x, y) => g.drawImage(s.c, x - s.ox, y - s.oy, s.w, s.h), list = [];
     for (const s of this.stumps) if (G.exp[s.t] || all) { const [a, b] = iso(s.t % n + .5, (s.t / n | 0) + .5); if (a > L - 20 && a < R + 20 && b > T - 20 && b < B + 20) put(stump(), a, b); }
     // tiles on screen, by diagonal
     const t0 = Math.max(0, Math.floor(T / 16) - 1), t1 = Math.min(2 * n, Math.ceil((B + 80) / 16));
@@ -85,11 +90,11 @@ export class View {
     for (const u of G.units) { if (u.gar || !(u.o === G.human || this.sees(u))) continue; const x = u._x === undefined ? u.x : u._x + (u.x - u._x) * al, y = u._y === undefined ? u.y : u._y + (u.y - u._y) * al, [a, b] = iso(x, y); u._a = a; u._b = b; if (a < L - 50 || a > R + 50 || b < T - 20 || b > B + 70) continue; list.push({ d: x + y, u, a, y: b }); }
     list.sort((p, q) => p.d - q.d); const tf = G.tick + al, over = [];
     for (const e of list) {
-      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !G.vis[e.t]; if (dim) g.globalAlpha = .62; put(e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, b + 2); g.globalAlpha = 1; }
+      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !G.vis[e.t]; if (dim) g.globalAlpha = .45; put(e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, b + 2); g.globalAlpha = 1; }
       else if (e.b) {
         const b = e.b, m = stat(G, b).hp, sel = ui.sel.has(b.id), P = G.P[b.o], dim = !all && b.o !== G.human && !G.vis[(b.y + (b.s >> 1)) * n + b.x + (b.s >> 1)];
         if (sel) { const q = [[0, 0], [b.s, 0], [b.s, b.s], [0, b.s]].map(p => iso(b.x + p[0], b.y + p[1])); g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.6; g.strokeStyle = '#fff6d8'; g.stroke(); }
-        const [a, y] = iso(b.x, b.y); if (dim) g.globalAlpha = .62; put(bldSprite(b.t, P.col, b.done ? 3 : Math.min(2, b.prog * 3 | 0)), a, y); g.globalAlpha = 1;
+        const [a, y] = iso(b.x, b.y); if (dim) g.globalAlpha = .45; put(bldSprite(b.t, P.col, b.done ? 3 : Math.min(2, b.prog * 3 | 0)), a, y); g.globalAlpha = 1;
         if (b.done && b.hp < m * .6 && !dim && b.t !== 'wall') for (let i = 0; i < (b.hp < m * .3 ? 4 : 2) * (b.s > 2 ? 1.5 : 1); i++) this.flame(e.a + (h2(b.id, i) - .5) * b.s * 34, e.y - 14 - h2(b.id, i, 4) * b.s * 14, now + i * 210, .7 + b.s * .16);
         if (sel || (b.hp < m && G.tick - (b.hurt || -99) < 60) || !b.done) over.push([e.a, y - (b.s > 3 ? 90 : 46), b.done ? b.hp / m : b.prog, b.s * 15, !b.done]);
         if (b.gar.length && b.o === G.human) over.push([e.a, y - (b.s > 3 ? 102 : 58), -b.gar.length]);
@@ -109,8 +114,18 @@ export class View {
     this.effects(g, now, all);
     for (const [a, y, f, w, bld] of over) { if (f < 0) { g.fillStyle = INK; g.font = '700 13px Georgia,serif'; g.textAlign = 'center'; g.beginPath(); g.arc(a, y, 9, 0, 7); g.fill(); g.fillStyle = LEAF; g.fillText(-f, a, y + 4.5); continue; } g.fillStyle = INK; g.fillRect(a - w - 1.5, y - 1.5, w * 2 + 3, 6); g.fillStyle = bld ? LEAF : f > .55 ? '#7fae45' : f > .28 ? '#e3a02c' : '#d3301b'; g.fillRect(a - w, y, w * 2 * Math.max(0, f), 3); }
     if (ui.rally) { const [a, b] = iso(ui.rally.x, ui.rally.y); g.lineWidth = 2.4; g.strokeStyle = INK; g.beginPath(); g.moveTo(a, b); g.lineTo(a, b - 28); g.stroke(); g.fillStyle = COLORS[G.P[Math.max(0, G.human)].col].base; g.beginPath(); g.moveTo(a, b - 28); g.lineTo(a + 17, b - 22); g.lineTo(a, b - 15); g.closePath(); g.fill(); g.lineWidth = 1.2; g.stroke(); }
-    for (const q of ui.ghosts()) { const s = BLDS[q.t].s, [a, b] = iso(q.x, q.y); g.beginPath();[[0, 0], [s, 0], [s, s], [0, s]].forEach((p, i) => { const r = iso(q.x + p[0], q.y + p[1]); i ? g.lineTo(...r) : g.moveTo(...r); }); g.closePath(); g.fillStyle = q.ok ? '#6fae4a88' : '#d3301b88'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = q.ok ? '#2f5a1c' : '#7a1408'; g.stroke(); g.globalAlpha = .72; put(bldSprite(q.t, G.P[0].col), a, b); g.globalAlpha = 1; }
+    for (const q of ui.ghosts()) { const s = BLDS[q.t].s, [a, b] = iso(q.x, q.y); g.beginPath();[[0, 0], [s, 0], [s, s], [0, s]].forEach((p, i) => { const r = iso(q.x + p[0], q.y + p[1]); i ? g.lineTo(...r) : g.moveTo(...r); }); g.closePath(); g.fillStyle = q.ok ? '#6fae4a88' : '#d3301b88'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = q.ok ? '#2f5a1c' : '#7a1408'; g.stroke(); g.globalAlpha = .72; put(bldSprite(q.t, G.P[Math.max(0, G.human)].col), a, b); g.globalAlpha = 1; }
     if (ui.box) { const [x0, y0, x1, y1] = ui.box, d = this.dpr; g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#fff6d826'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([7, 4]); g.lineWidth = 3.5; g.strokeStyle = INK; g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.lineWidth = 1.7; g.strokeStyle = '#fff6d8'; g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]); }
+  }
+  // ink contour around everything your people can see right now
+  sightLine(L, R, T, B) {
+    const { g, G } = this, n = G.n, v = (x, y) => (x >= 0 && y >= 0 && x < n && y < n && G.vis[y * n + x] ? 1 : 0); g.beginPath();
+    for (let s = Math.max(-1, Math.floor(T / 16) - 2); s < Math.min(2 * n, Math.ceil(B / 16) + 1); s++) for (let d = Math.max(Math.ceil(L / 32) - 2, -n); d <= Math.min(n, Math.floor(R / 32) + 2); d++) {
+      if ((s + d) & 1) continue; const x = (s + d) / 2, y = (s - d) / 2, m = v(x, y) | v(x + 1, y) << 1 | v(x + 1, y + 1) << 2 | v(x, y + 1) << 3; if (!m || m === 15) continue;
+      const N = [x + 1, y + .5], E = [x + 1.5, y + 1], S = [x + 1, y + 1.5], W = [x + .5, y + 1], seg = (a, b) => { g.moveTo(...iso(...a)); g.lineTo(...iso(...b)); };
+      if (m === 1 || m === 14) seg(W, N); else if (m === 2 || m === 13) seg(N, E); else if (m === 4 || m === 11) seg(E, S); else if (m === 8 || m === 7) seg(S, W); else if (m === 3 || m === 12) seg(W, E); else if (m === 6 || m === 9) seg(N, S); else { seg(W, N); seg(E, S); }
+    }
+    g.lineCap = 'round'; g.lineWidth = 4; g.strokeStyle = '#fff6d8aa'; g.stroke(); g.lineWidth = 1.8; g.strokeStyle = INK; g.stroke();
   }
   flame(x, y, t, s) { const g = this.g, w = Math.sin(t / 90) * 2; for (const [k, c] of [[1, '#d3451b'], [.62, '#f0902c'], [.32, '#fde08a']]) { const h = (15 + Math.sin(t / 70) * 3) * s * k, r = 6 * s * k; g.beginPath(); g.moveTo(x - r, y); g.quadraticCurveTo(x - r, y - h * .5, x + w * k, y - h); g.quadraticCurveTo(x + r, y - h * .5, x + r, y); g.quadraticCurveTo(x, y + r * .7, x - r, y); g.fillStyle = c; g.fill(); if (k === 1) { g.lineWidth = 1; g.strokeStyle = INK; g.stroke(); } } }
   add(e) { e.t0 = performance.now(); this.fx.push(e); if (this.fx.length > 160) this.fx.shift(); }

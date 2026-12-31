@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from './dmath.js';
 import { MAPS, RCODE } from './data.js';
 export function rng(G) { // mulberry32, state kept in G so saves replay identically
   let t = (G.rs = (G.rs + 0x6D2B79F5) | 0);
@@ -24,10 +25,10 @@ export function makeMap(G, players) {
   for (let i = 0; i < players; i++) {
     const a = rot + i * 6.2832 / players;
     // stretch the circle towards the corners so bases use the whole square
-    const c = Math.cos(a), s = Math.sin(a), k = Math.min(1.25, 1 / Math.max(Math.abs(c), Math.abs(s)));
+    const c = cos(a), s = sin(a), k = Math.min(1.25, 1 / Math.max(Math.abs(c), Math.abs(s)));
     starts.push({ x: Math.round(n / 2 + c * rad * k), y: Math.round(n / 2 + s * rad * k) });
   }
-  const near = (x, y) => Math.min(...starts.map(s => Math.hypot(s.x - x, s.y - y)));
+  const near = (x, y) => Math.min(...starts.map(s => hypot(s.x - x, s.y - y)));
   const put = (x, y, r) => {
     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return false;
     const i = y * n + x; if (G.ter[i] === WATER || G.res[i]) return false;
@@ -54,10 +55,10 @@ export function makeMap(G, players) {
       if (guard < 200) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (R() < .75) q.push([x + a, y + b]);
     }
   };
-  const around = (s, a, d) => [Math.round(s.x + Math.cos(a) * d), Math.round(s.y + Math.sin(a) * d)];
+  const around = (s, a, d) => [Math.round(s.x + cos(a) * d), Math.round(s.y + sin(a) * d)];
   for (const s of starts) {
     // keep goes toward the map centre, so economy sits behind and beside it
-    const front = Math.atan2(n / 2 - s.y, n / 2 - s.x); s.front = front;
+    const front = atan2(n / 2 - s.y, n / 2 - s.x); s.front = front;
     const slots = [1.0, 1.9, 2.8, -1.0, -1.9];
     for (let i = slots.length - 1; i; i--) { const j = (R() * (i + 1)) | 0;[slots[i], slots[j]] = [slots[j], slots[i]]; }
     blob(...around(s, front + slots[0], 7.5), RCODE.food, 7);
@@ -75,13 +76,13 @@ export function makeMap(G, players) {
   // guarantee a road from every base to the middle
   for (const s of starts) {
     let x = s.x, y = s.y, wob = 0;
-    while (Math.hypot(n / 2 - x, n / 2 - y) > 1) {
+    while (hypot(n / 2 - x, n / 2 - y) > 1) {
       wob += (R() - .5) * .5; wob *= .92;
-      const a = Math.atan2(n / 2 - y, n / 2 - x) + wob; x += Math.cos(a) * .5; y += Math.sin(a) * .5;
+      const a = atan2(n / 2 - y, n / 2 - x) + wob; x += cos(a) * .5; y += sin(a) * .5;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const i = ((y | 0) + dy) * n + (x | 0) + dx;
         if (G.res[i] === RCODE.wood) G.res[i] = G.amt[i] = 0;
-        if (G.ter[i] === WATER) G.ter[i] = SAND; else if (!dx && !dy && Math.hypot(s.x - x, s.y - y) > 5) G.ter[i] = EARTH;
+        if (G.ter[i] === WATER) G.ter[i] = SAND; else if (!dx && !dy && hypot(s.x - x, s.y - y) > 5) G.ter[i] = EARTH;
       }
     }
   }

@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from './dmath.js';
 // Computer opponents. They play through the same commands as the player and pay
 // the same prices. They do know where rival keeps stand, as they never scout.
 import { DIFFS, BLDS, UNITS, TECHS, AGES, CIVS, RES, isMil } from './data.js';
@@ -15,7 +16,7 @@ export function stepAI(G, p) {
   const hx = home.x + home.s / 2, hy = home.y + home.s / 2, front = p.start.front;
 
   function builder(x, y) { // prefer idle or timber hands
-    let b = null, bs = 1e9; for (const u of S) { if (u.gar || u.order?.k === 'build') continue; const c = Math.hypot(u.x - x, u.y - y) + (!u.order ? -4 : u.order.r === 'wood' ? 0 : 5); if (c < bs) { bs = c; b = u; } } return b;
+    let b = null, bs = 1e9; for (const u of S) { if (u.gar || u.order?.k === 'build') continue; const c = hypot(u.x - x, u.y - y) + (!u.order ? -4 : u.order.r === 'wood' ? 0 : 5); if (c < bs) { bs = c; b = u; } } return b;
   }
   function build(t, cx, cy, rmin = 0, rmax = 12, margin = 1, crew = 1) {
     if (BLDS[t].age > p.age || !canPay(p, p.st[t].cost)) return false; const s = spotNear(G, t, cx, cy, rmin, rmax, margin, p.i); if (!s) return false;
@@ -24,11 +25,11 @@ export function stepAI(G, p) {
   }
   function sov() {
     const s = sovereignOf(G, p.i); if (!s) return; const safe = keep || hall;
-    if (s.gar) return; const danger = G.tick - p.alert < 80 && Math.hypot(p.ax - s.x, p.ay - s.y) < 12;
+    if (s.gar) return; const danger = G.tick - p.alert < 80 && hypot(p.ax - s.x, p.ay - s.y) < 12;
     if (!danger && now < 60 && now > 4 && !decreeBlock(G, p.i)) decree(G, p.i, 'harvest');
     if (danger && !decreeBlock(G, p.i)) decree(G, p.i, 'hearth');
     if (safe && safe.gar.length < BLDS[safe.t].gar) { if (s.order?.k !== 'garrison' && now > 5) setOrder(s, { k: 'garrison', id: safe.id }); }
-    else if (danger && !s.order) { const a = Math.atan2(s.y - p.ay, s.x - p.ax) + (rng(G) - .5) * 1.5; command(G, [s.id], { k: 'move', x: Math.max(2, Math.min(G.n - 2, s.x + Math.cos(a) * 8)), y: Math.max(2, Math.min(G.n - 2, s.y + Math.sin(a) * 8)) }); }
+    else if (danger && !s.order) { const a = atan2(s.y - p.ay, s.x - p.ax) + (rng(G) - .5) * 1.5; command(G, [s.id], { k: 'move', x: Math.max(2, Math.min(G.n - 2, s.x + cos(a) * 8)), y: Math.max(2, Math.min(G.n - 2, s.y + sin(a) * 8)) }); }
   }
   sov();
 
@@ -36,7 +37,7 @@ export function stepAI(G, p) {
   const queued = blds.reduce((a, b) => a + b.q.filter(q => q.kind === 'unit').length, 0), saving = p.age < 2 && S.length >= Math.min(D.settlers - 4, p.age ? 24 : 15) && ageReady(G, p) >= 2;
   const goal = Math.min(D.settlers, p.age === 0 ? 24 : 99);
   if (hall && S.length < goal && hall.q.length < 2) train(G, hall.id, 'unit', 'settler');
-  if (p.cap < 100 && p.cap - p.pop - queued < 5 + p.age * 3 && G.blds.filter(b => b.o === p.i && b.t === 'house' && !b.done).length < 1 + (p.age > 0)) build('house', hx - Math.cos(front) * 6, hy - Math.sin(front) * 6, 3, 14);
+  if (p.cap < 100 && p.cap - p.pop - queued < 5 + p.age * 3 && G.blds.filter(b => b.o === p.i && b.t === 'house' && !b.done).length < 1 + (p.age > 0)) build('house', hx - cos(front) * 6, hy - sin(front) * 6, 3, 14);
 
   // --- labour split
   const W = p.age === 0 ? { food: 5.5, wood: 3.6, gold: 1, stone: 0 } : p.age === 1 ? { food: 5, wood: 3, gold: 2.2, stone: .4 } : { food: 4, wood: 2.6, gold: 3.2, stone: .6 };
@@ -67,7 +68,7 @@ export function stepAI(G, p) {
   if (n % 3 === 0 && !(saving && p.res.wood < 300)) for (const [t, k, at] of plan) {
     if (S.length < Math.min(at, D.settlers - 4) || BLDS[t].age > p.age || has(t, false) >= k) continue;
     if (t === 'lumber' || t === 'mill') { const w = S.find(u => u.order?.r === (t === 'mill' ? 'food' : 'wood')); if (build(t, w ? w.x : hx, w ? w.y : hy, 0, 9, 0)) break; continue; }
-    if (build(t, hx + Math.cos(front) * 9, hy + Math.sin(front) * 9, 4, 15, 1, 2)) break; if (!canPay(p, p.st[t].cost)) break;
+    if (build(t, hx + cos(front) * 9, hy + sin(front) * 9, 4, 15, 1, 2)) break; if (!canPay(p, p.st[t].cost)) break;
   }
 
   // --- ages and research
@@ -87,23 +88,23 @@ export function stepAI(G, p) {
   // --- war
   const foes = G.P.filter(q => q.alive && q.i !== p.i); if (!foes.length) return;
   const intr = []; for (const b of [home, keep]) if (b) forNear(G, b.x + 2, b.y + 2, 13, u => { if (u.o !== p.i) intr.push(u); });
-  const hit = G.tick - p.alert < 40 && Math.hypot(p.ax - hx, p.ay - hy) < 20;
+  const hit = G.tick - p.alert < 40 && hypot(p.ax - hx, p.ay - hy) < 20;
   const fighters = army.filter(u => !u.gar && !UNITS[u.t].bldOnly);
   if ((intr.length > 1 || hit) && A.mode !== 'war') { const x = intr[0]?.x ?? p.ax, y = intr[0]?.y ?? p.ay; const free = fighters.filter(u => !u.order || u.order.k === 'move'); if (free.length) command(G, free.map(u => u.id), { k: 'amove', x, y }); }
-  if (intr.length > 5 && fighters.length < intr.length / 2 && hall) { let k = 8; for (const u of S) if (k && !u.gar && u.order?.k !== 'garrison' && Math.hypot(u.x - intr[0].x, u.y - intr[0].y) < 6 && hall.gar.length < 14) { u.prev = u.order; setOrder(u, { k: 'garrison', id: hall.id }); k--; } }
+  if (intr.length > 5 && fighters.length < intr.length / 2 && hall) { let k = 8; for (const u of S) if (k && !u.gar && u.order?.k !== 'garrison' && hypot(u.x - intr[0].x, u.y - intr[0].y) < 6 && hall.gar.length < 14) { u.prev = u.order; setOrder(u, { k: 'garrison', id: hall.id }); k--; } }
   else if (!intr.length) for (const b of blds) if (b.gar.length && n % 6 === 0) { const out = b.gar.filter(i => G.byId.get(i).t !== 'sovereign'); if (out.length) { b.gar = b.gar.filter(i => !out.includes(i)); for (const i of out) { const u = G.byId.get(i); u.gar = 0; u.x = b.x + b.s + .5; u.y = b.y + b.s + .5; setOrder(u, u.prev || null); u.prev = null; } } }
   const target = q => { const b = G.blds.filter(z => z.o === q.i && (z.t === 'keep' || z.t === 'hall')).sort((a, c) => (a.t === 'keep' ? 0 : 1) - (c.t === 'keep' ? 0 : 1))[0]; if (b) return [b.x + 2, b.y + 2, b]; const s = sovereignOf(G, q.i), h = s?.gar && G.byId.get(s.gar); return h ? [h.x + 1, h.y + 1, h] : s ? [s.x, s.y, s] : null; };
   if (A.mode === 'grow' && now > A.next && army.length >= A.wave && !(p.age === 0 && now < D.first * 1.6)) {
-    const q = foes.sort((a, b) => Math.hypot(a.start.x - hx, a.start.y - hy) - Math.hypot(b.start.x - hx, b.start.y - hy))[rng(G) < .75 ? 0 : foes.length - 1];
+    const q = foes.sort((a, b) => hypot(a.start.x - hx, a.start.y - hy) - hypot(b.start.x - hx, b.start.y - hy))[rng(G) < .75 ? 0 : foes.length - 1];
     A.mode = 'war'; A.tgt = q.i; A.size = army.length; A.troop = army.filter(u => !u.gar).map(u => u.id); A.go = 0; G.ev.push({ e: 'march', o: p.i, to: q.i });
   }
   if (A.mode === 'war') {
     const q = G.P[A.tgt], T = A.troop.map(i => G.byId.get(i)).filter(Boolean), t = q?.alive && target(q); A.troop = T.map(u => u.id);
-    if (!t || T.length < A.size * .25) { A.mode = 'grow'; A.next = now + (t ? D.every : 20); if (t) A.wave = Math.min(45, A.wave + D.grow); if (T.length) command(G, A.troop, { k: 'move', x: hx + Math.cos(front) * 8, y: hy + Math.sin(front) * 8 }); return; }
+    if (!t || T.length < A.size * .25) { A.mode = 'grow'; A.next = now + (t ? D.every : 20); if (t) A.wave = Math.min(45, A.wave + D.grow); if (T.length) command(G, A.troop, { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
     if (n % 4 === 0 || !A.go) {
       const idle = T.filter(u => !u.order || !A.go), siege = idle.filter(u => UNITS[u.t].bldOnly || UNITS[u.t].aoe), men = idle.filter(u => !siege.includes(u)); A.go = 1;
       if (men.length) command(G, men.map(u => u.id), t[2].k === 'u' ? { k: 'attack', id: t[2].id } : { k: 'amove', x: t[0], y: t[1] });
       if (siege.length) { if (t[2].k === 'b') command(G, siege.map(u => u.id), { k: 'attack', id: t[2].id }); else command(G, siege.map(u => u.id), { k: 'amove', x: t[0], y: t[1] }); }
     }
-  } else if (n % 9 === 0) { const x = hx + Math.cos(front) * 8.5, y = hy + Math.sin(front) * 8.5, away = army.filter(u => !u.order && !u.gar && Math.hypot(u.x - x, u.y - y) > 7); if (away.length) command(G, away.map(u => u.id), { k: 'move', x, y }); }
+  } else if (n % 9 === 0) { const x = hx + cos(front) * 8.5, y = hy + sin(front) * 8.5, away = army.filter(u => !u.order && !u.gar && hypot(u.x - x, u.y - y) > 7); if (away.length) command(G, away.map(u => u.id), { k: 'move', x, y }); }
 }
