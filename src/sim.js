@@ -2,7 +2,7 @@ import { tr } from './i18n.js';
 import { atan2, cos, hypot, sin } from './dmath.js';
 import { TICK, RES, POP_MAX, AGES, UNITS, BLDS, TECHS, DECREES, DECREE_CD, CIVS, DIFFS, RCODE, RNAME, RATE, isMil, MAPS, SCENS } from './data.js';
 import { Pather, rectDist } from './path.js';
-import { makeMap, rng, WATER, barred } from './map.js';
+import { makeMap, openVillages, rng, WATER, barred } from './map.js';
 import { stepAI, initAI } from './ai.js';
 import { setup, stepScen, stepVillage, village, handOver } from './scen.js';
 import { stock, stepWild, hurtWild } from './wild.js';
@@ -18,8 +18,8 @@ export function newGame(o) {
   const civs = Object.keys(CIVS), humans = o.humans || (o.spectate ? [] : [{ civ: o.civ }]), players = Math.max(1, humans.length) + o.foes;
   const G = { v: 1, opts: o, rs: o.seed | 0, n: MAPS[o.map].n || SIZE[players], tick: 0, P: [], units: [], blds: [], proj: [], nid: 1, ev: [], human: o.spectate ? -1 : 0, over: null };
   const taken = humans.length ? humans.map(h => h.civ) : [o.civ], rest = civs.filter(c => !taken.includes(c)), pick = i => taken[i] || (o.scen ? 'pallavicino' : rest.splice((rng(G) * rest.length) | 0, 1)[0]);
-  const early = MAPS[o.map].view ? Array.from({ length: players }, (_, i) => pick(i)) : null, vils = o.scen ? 0 : MAPS[o.map].villages?.length || 0, starts = makeMap(G, players + vils, early);
-  for (let i = 0; i < players + vils; i++) {
+  const early = MAPS[o.map].view ? Array.from({ length: players }, (_, i) => pick(i)) : null, open = o.scen || !early ? [] : openVillages(G, early), starts = makeMap(G, players + open.length, early, open);
+  for (let i = 0; i < players + open.length; i++) {
     const hum = humans[i], civ = i >= players ? 'parma' : early ? early[i] : pick(i);
     G.P.push({
       i, civ, hum: !!hum, nick: hum?.nick || '', name: CIVS[civ].name + (hum?.nick ? ` (${hum.nick})` : ''), ruler: CIVS[civ].ruler, col: CIVS[civ].col, alive: true, age: 0, tech: {},
@@ -27,7 +27,7 @@ export function newGame(o) {
       start: starts[i], cd: 0, harvest: 0, kills: 0, lost: 0, gathered: 0, alert: -999, ax: 0, ay: 0,
       bell: false, ai: hum ? null : { diff: o.diff },
     });
-    if (i >= players) Object.assign(G.P[i], { vil: i - players, age: 1 });
+    if (i >= players) Object.assign(G.P[i], { vil: open[i - players], age: 1 });
   }
   init(G);
   for (const p of G.P) {
@@ -108,6 +108,8 @@ export function calcStats(G, p) {
     if (tag('inf') && has('drill')) { hp += .2; s.atk++; }
     if (tag('arc') || tag('skirm')) { if (has('yew')) { hp += .2; s.atk++; } if (p.civ === 'landi' && tag('arc')) hp += .1; }
     if (tag('cav')) { if (has('barding')) hp += .2; if (p.civ === 'pallavicino') { hp += .15; s.time *= .8; } }
+    if (p.civ === 'terzi' && isMil(k)) s.time *= .8; // 25% faster
+    if (p.civ === 'malaspina' && (k === 'settler' || tag('inf'))) s.spd *= 1.1;
     if (k === 'sovereign') s.hp += 70 * has('physic');
     if (k === 'mender' && has('physic')) s.heal *= 1.5;
     s.hp = Math.round(s.hp * hp); p.st[k] = s;
@@ -115,15 +117,16 @@ export function calcStats(G, p) {
   for (const k in BLDS) {
     const s = { ...BLDS[k], tags: ['bld'] }; let hp = p.civ === 'rossi' ? 1.15 : 1;
     if ((k === 'keep' || k === 'tower') && has('hoard')) hp += .25;
+    if ((k === 'keep' || k === 'tower') && p.civ === 'sanvitale') { hp += .25; s.rng++; s.los++; }
     if (s.atk) { s.atk += has('fletch') + has('bodkin'); s.rng += has('bodkin'); }
     s.hp = Math.round(s.hp * hp); p.st[k] = s;
   }
   p.gr = {
-    food: 1 + .15 * (has('plough') + has('rotation')),
+    food: 1 + .15 * (has('plough') + has('rotation')) + (p.civ === 'sanvitale' ? .1 : 0),
     wood: 1 + .2 * (has('saw') + has('sledge')) + (p.civ === 'landi' ? .15 : 0),
     gold: 1 + .15 * (has('pick') + has('shaft')) + (p.civ === 'rossi' ? .1 : 0),
   };
-  p.gr.stone = p.gr.gold; if (p.ai) for (const r of RES) p.gr[r] *= DIFFS[p.ai.diff].eff;
+  p.gr.stone = p.gr.gold + (p.civ === 'malaspina' ? .2 : 0); if (p.ai) for (const r of RES) p.gr[r] *= DIFFS[p.ai.diff].eff;
   p.carry = 10 + 4 * has('carts');
   if (old) for (const e of [...G.units, ...G.blds]) if (e.o === p.i) { const d = p.st[e.t].hp - old[e.t].hp; if (d > 0) e.hp += d; }
 }
@@ -683,6 +686,7 @@ export function step(G) {
   for (let i = 0; i < k; i++) { const u = us[(i + off) % k]; if (G.byId.has(u.id)) stepUnit(G, u); }
   separate(G); for (const b of G.blds.slice()) if (G.byId.has(b.id)) stepBld(G, b); stepProj(G);
   for (const p of G.P) if (p.ai && p.alive && (G.tick + p.i * 3) % 10 === 0) stepAI(G, p);
+  if (G.tick % 300 === 0) for (const p of G.P) if (p.civ === 'correggio' && p.alive) { const n = 12 * (1 + Math.min(3, countB(G, p.i, 'market'))), b = G.blds.find(z => z.o === p.i && z.t === 'market' && z.done) || G.blds.find(z => z.o === p.i); p.res.gold += n; if (b) G.ev.push({ e: 'pay', o: p.i, x: b.x + b.s / 2, y: b.y + b.s / 2, n }); } // river tolls
   for (const p of G.P) if (p.calm && (G.tick + p.i * 3) % 10 === 0) stepVillage(G, p);
   stepWild(G); if (G.opts.scen && G.tick % 10 === 0) stepScen(G);
   if (G.tick % 3 === 0) updateVis(G);

@@ -19,7 +19,12 @@ export const GRASS = 0, MEADOW = 1, EARTH = 2, WATER = 3, SAND = 4, PEAK = 5;
 export const barred = t => t === WATER || t === PEAK;
 export const AMT = [0, 110, 130, 700, 350];
 
-export function makeMap(G, players, civs) {
+// which of a map's villages have room, given the powers in play
+export function openVillages(G, civs) {
+  const m = MAPS[G.opts.map], v = VIEWS[m.view]; if (!m.villages || !v?.seats) return []; const at = toGrid(v, G.n), seats = civs.map(c => at(v.seats[c]));
+  return v.villages.map((q, i) => i).filter(i => { const [x, y] = at(v.villages[i]); return seats.every(s => hypot(s[0] - x, s[1] - y) >= 19); });
+}
+export function makeMap(G, players, civs, open = []) {
   const n = G.n, m = MAPS[G.opts.map], R = () => rng(G);
   G.ter = new Uint8Array(n * n); G.res = new Uint8Array(n * n); G.amt = new Float32Array(n * n); G.occ = new Int32Array(n * n);
   const f1 = noise(G, n, 11), f2 = noise(G, n, 4), w1 = noise(G, n, 15), w2 = noise(G, n, 5), g1 = noise(G, n, 9);
@@ -31,7 +36,7 @@ export function makeMap(G, players, civs) {
     starts.push({ x: Math.round(n / 2 + c * rad * k), y: Math.round(n / 2 + s * rad * k) });
   }
   const view = VIEWS[m.view], grid = view && toGrid(view, n), at = q => { const [x, y] = grid(q); return { x: Math.round(x), y: Math.round(y) }; };
-  if (view) starts.splice(0, players, ...(view.seats ? [...civs.map(c => view.seats[c]), ...(view.villages || [])].map(at) : [view.from, view.to, ...(view.villages || [])].slice(0, players).map(at)));
+  if (view) starts.splice(0, players, ...(view.seats ? [...civs.map(c => view.seats[c]), ...open.map(i => view.villages[i])].map(at) : [view.from, view.to, ...(view.villages || [])].slice(0, players).map(at)));
   const near = (x, y) => Math.min(...starts.map(s => hypot(s.x - x, s.y - y)));
   const put = (x, y, r) => {
     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return false;

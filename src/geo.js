@@ -5,6 +5,7 @@ export const PLACES = {
   'Parma': [44.80, 10.33], 'Fidenza': [44.87, 10.06], 'Busseto': [44.98, 10.04], 'San Secondo': [44.92, 10.23], 'Colorno': [44.93, 10.38], 'Torrechiara': [44.66, 10.27],
   'Fornovo': [44.69, 10.10], 'Bardi': [44.63, 9.73], 'Compiano': [44.50, 9.66], 'Borgo Val di Taro': [44.49, 9.77], 'Berceto': [44.51, 9.99], 'Corniglio': [44.48, 10.08],
   'Salsomaggiore': [44.82, 9.98], 'Passo della Cisa': [44.47, 9.93], 'Monte Orsaro': [44.41, 9.99], 'Monte Sillara': [44.37, 10.06], 'Fontevivo': [44.86, 10.18],
+  'Guardasone': [44.622, 10.402], 'Sala Baganza': [44.71, 10.23], 'Sissa': [44.95, 10.265], 'Pontremoli': [44.376, 9.88],
 };
 // half width in tiles for the whole province, whether it can be waded, course
 export const RIVERS = {
@@ -17,8 +18,8 @@ export const RIVERS = {
   Stirone: { w: .8, p: [[44.72, 9.92], [44.78, 9.87], [44.85, 9.99], [44.878, 10.05], [44.92, 10.11], [44.97, 10.23]] },
 };
 const P = PLACES, EMILIA = [[44.95, 9.85], [44.92, 9.95], P.Fidenza, [44.83, 10.20], P.Parma, [44.74, 10.47], [44.70, 10.60]];
-const FRANCIGENA = [P.Fidenza, [44.78, 10.06], P.Fornovo, [44.60, 10.02], P.Berceto, P['Passo della Cisa'], [44.42, 9.90]];
-const ROADS = [EMILIA, FRANCIGENA, [P.Busseto, P.Fidenza], [P.Busseto, P['San Secondo'], P.Colorno], [[45.06, 10.42], P.Colorno, P.Parma], [P.Parma, P.Torrechiara, [44.58, 10.20], P.Corniglio], [P.Fornovo, [44.66, 9.90], P.Bardi, P.Compiano, P['Borgo Val di Taro'], P.Berceto], [P.Berceto, P.Corniglio]];
+const FRANCIGENA = [P.Fidenza, [44.78, 10.06], P.Fornovo, [44.60, 10.02], P.Berceto, P['Passo della Cisa'], [44.42, 9.90], P.Pontremoli];
+const ROADS = [EMILIA, FRANCIGENA, [P.Busseto, P.Fidenza], [P.Busseto, P['San Secondo'], P.Colorno], [[45.06, 10.42], P.Colorno, P.Parma], [P.Parma, P.Torrechiara, [44.58, 10.20], P.Corniglio], [P.Fornovo, [44.66, 9.90], P.Bardi, P.Compiano, P['Borgo Val di Taro'], P.Berceto], [P.Berceto, P.Corniglio], [P.Parma, [44.71, 10.37], P.Guardasone, [44.54, 10.36]], [P.Parma, P['Sala Baganza'], P.Fornovo]];
 // watersheds between the valleys, with the half width of the high ground in km
 export const RIDGES = [
   [2.3, [[44.70, 9.46], [44.72, 9.60], [44.765, 9.72], [44.76, 9.85], [44.73, 9.98]]], // north of the Ceno
@@ -30,7 +31,7 @@ export const RIDGES = [
 export const VIEWS = {
   province: {
     at: [44.70, 10.03], R: 61, roads: ROADS, hills: 1, bend: 3,
-    seats: { parma: [44.80, 10.385], pallavicino: [44.955, 10.035], rossi: [44.46, 10.065], landi: [44.665, 9.72] }, villages: [P.Colorno, P.Torrechiara, P.Fornovo, P['Borgo Val di Taro'], P.Salsomaggiore],
+    seats: { parma: [44.80, 10.385], pallavicino: [44.955, 10.035], rossi: [44.46, 10.065], landi: [44.665, 9.72], correggio: [44.615, 10.395], sanvitale: [44.715, 10.225], terzi: [44.945, 10.27], malaspina: [44.376, 9.88] }, villages: [P.Colorno, P.Torrechiara, P.Fornovo, P['Borgo Val di Taro'], P.Salsomaggiore],
     marks: Object.keys(P).filter(k => k !== 'Fontevivo').map(k => [k, ...P[k]]), rivers: [['Po', 45.01, 10.17], ['Taro', 44.77, 10.17], ['Ceno', 44.675, 9.92], ['Enza', 44.62, 10.40], ['Taro', 44.50, 9.80]],
   },
   borgo: { // Parma to Fidenza, along the Via Emilia

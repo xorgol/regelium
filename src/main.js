@@ -73,7 +73,7 @@ const langSeg = () => `<fieldset><legend>${tr('Language')}</legend><div class="s
 function changeLang(l) { setLang(l); store.set('oathkeep.lang', lang); ui.labels(); if (!G) return title(); for (const p of G.P) Sim.nameOf(G, p); ui.goalKey = ''; ui.sig = ui.coachKey = ''; ui.refresh(true); net ? netMenu() : pauseMenu(); }
 function title() {
   leaveNet(); G = null; running = false; $('#hud').hidden = true; const has = !!store.get(KEY), c = CIVS[opt.civ], sa = matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || navigator.standalone;
-  scr.innerHTML = `<div class="page"><canvas class="hero" aria-hidden="true"></canvas><h1>Regelium</h1><p class="sub">${tr('Four powers fight for the lands of Parma. Guard your lord, topple theirs.')}</p>
+  scr.innerHTML = `<div class="page"><canvas class="hero" aria-hidden="true"></canvas><h1>Regelium</h1><p class="sub">${tr('Rival powers fight for the lands of Parma. Guard your lord, topple theirs.')}</p>
   ${has ? `<button class="big" data-a="cont">${tr('Continue your reign')}</button>` : ''}
   <fieldset><legend>${tr('Battle')}</legend>${seg('scen', [['', tr('Free match')], ...Object.entries(SCENS).map(([k, v]) => [k, v.name])])}<p class="note">${opt.scen ? `${SCENS[opt.scen].desc}, ${SCENS[opt.scen].year}.` : tr('Pick your realm, your rivals and the land.')}</p></fieldset>
   ${opt.scen ? '' : `<fieldset><legend>${tr('Your realm')}</legend><div class="realms">${Object.entries(CIVS).map(([k, v]) => `<button data-civ="${k}" aria-pressed="${k === opt.civ}"><img alt="" src="${arms(k)}">${v.name}</button>`).join('')}</div><p class="note"><b>${c.ruler}, ${c.full}.</b> ${c.lore}<br>${c.perk} ${tr('Elite troop: {x}.', { x: UNITS[c.uu].name })}</p></fieldset>
@@ -137,7 +137,7 @@ function help() {
   <h3>${tr('Villages')}</h3><p>${tr('Some maps have independent villages. Beat the guards of one and it joins you with its people and fields, and pays tribute every 30 seconds. Leave soldiers there: three enemies who stand in an undefended village take it from you. Your rivals can do the same.')}</p>
   <h3>${tr('Decrees')}</h3>${Object.values(DECREES).map(d => `<p><b>${d.name}.</b> ${d.desc}.</p>`).join('')}<p>${tr('A decree only works while your lord is outside, so each one is a risk.')}</p>
   <h3>${tr('The name')}</h3><p>${tr('Regelium was a name for the carroccio of medieval Parma, the war cart that the city militia rallied around in battle. It was also called Biancardo, the white one.')}</p>
-  <h3>${tr('The four powers')}</h3>${Object.values(CIVS).map(c => `<p><b>${c.full}.</b> ${c.lore}</p>`).join('')}<p>${tr('These lords and places are real, but they lived up to two centuries apart. This war, the troops and their strengths are invented.')}</p>
+  <h3>${tr('The powers')}</h3>${Object.values(CIVS).map(c => `<p><b>${c.full}.</b> ${c.lore}</p>`).join('')}<p>${tr('These lords and places are real, but they lived up to two centuries apart. This war, the troops and their strengths are invented.')}</p>
   <button class="big" data-a="back">${tr('Back')}</button></div>`; scr.scrollTop = 0;
 }
 async function install() {

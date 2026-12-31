@@ -23,10 +23,14 @@ export const UNITS = {
   slinger: { name: 'Stonethrower', at: 'workshop', age: 2, cost: { wood: 200, gold: 150 }, time: 36, hp: 110, atk: 38, type: 'm', rng: 9.5, minr: 2.5, rel: 6, am: 0, ap: 8, spd: 0.65, los: 10, tags: ['siege'], bonus: { bld: 110 }, aoe: 1.1, desc: 'Outranges roccas. Splash damage.' },
   mender: { name: 'Mender', at: 'chapel', age: 1, cost: { gold: 80 }, time: 20, hp: 34, atk: 0, type: 'm', rng: 3.5, rel: 1, am: 0, ap: 0, spd: 1, los: 7, tags: ['mender'], bonus: {}, heal: 3, desc: 'Heals nearby wounded.' },
   // one per realm, trained at the keep
-  ranger: { name: 'Val Taro Ranger', at: 'keep', age: 2, civ: 'landi', cost: { wood: 45, gold: 50 }, time: 17, hp: 44, atk: 8, type: 'p', rng: 7, rel: 2, am: 0, ap: 1, spd: 1.1, los: 9, tags: ['arc'], bonus: { spear: 3 }, desc: 'Landi. Exceptional range.' },
+  ranger: { name: 'Val Taro Ranger', at: 'keep', age: 2, civ: 'landi', cost: { wood: 45, gold: 50 }, time: 17, hp: 42, atk: 7, type: 'p', rng: 6.5, rel: 2, am: 0, ap: 1, spd: 1.1, los: 9, tags: ['arc'], bonus: { spear: 3 }, desc: 'Landi. Exceptional range.' },
   sapper: { name: 'Sapper', at: 'keep', age: 2, civ: 'rossi', cost: { food: 60, gold: 40 }, time: 17, hp: 95, atk: 11, type: 'm', rel: 2.2, am: 2, ap: 2, spd: 1.1, los: 5, tags: ['inf'], bonus: { bld: 24, siege: 10 }, desc: 'Rossi. Cracks walls by hand.' },
   mountbow: { name: 'Mounted Crossbow', at: 'keep', age: 2, civ: 'pallavicino', cost: { food: 50, gold: 60 }, time: 19, hp: 72, atk: 7, type: 'p', rng: 4.5, rel: 1.9, am: 0, ap: 2, spd: 1.8, los: 7, tags: ['cav', 'arc'], bonus: {}, desc: 'Pallavicino. Shoots from the saddle.' },
   carroccio: { name: 'Carroccio Guard', at: 'keep', age: 2, civ: 'parma', cost: { food: 55, gold: 35 }, time: 16, hp: 85, atk: 8, type: 'm', rel: 2.1, am: 2, ap: 3, spd: 1.15, los: 5, tags: ['inf', 'spear'], bonus: { cav: 24 }, desc: 'Parma. Sworn to the war cart. Bane of cavalry.' },
+  pavisier: { name: 'Pavisier', at: 'keep', age: 2, civ: 'correggio', cost: { wood: 40, gold: 50 }, time: 18, hp: 64, atk: 9, type: 'p', rng: 5.5, rel: 2.6, am: 1, ap: 5, spd: 0.98, los: 7, tags: ['arc'], bonus: { inf: 2 }, desc: 'Da Correggio. Crossbow and tall shield. Shrugs off arrows.' },
+  halberdier: { name: 'Halberdier', at: 'keep', age: 2, civ: 'sanvitale', cost: { food: 60, gold: 40 }, time: 17, hp: 98, atk: 9, type: 'm', rel: 2.1, am: 3, ap: 2, spd: 1.05, los: 5, tags: ['inf'], bonus: { inf: 5, cav: 6 }, desc: 'Sanvitale. Castle guard. Cuts down infantry.' },
+  condottiere: { name: 'Company Lance', at: 'keep', age: 2, civ: 'terzi', cost: { food: 70, gold: 75 }, time: 21, hp: 138, atk: 12, type: 'm', rel: 1.9, am: 3, ap: 3, spd: 1.75, los: 6, tags: ['cav'], bonus: { arc: 3 }, desc: 'Terzi. The heaviest riders for hire.' },
+  raider: { name: 'Lunigiana Raider', at: 'keep', age: 2, civ: 'malaspina', cost: { food: 50, gold: 25 }, time: 13, hp: 66, atk: 9, type: 'm', rel: 1.8, am: 0, ap: 3, spd: 1.5, los: 7, tags: ['inf'], bonus: { arc: 5, settler: 4, bld: 6 }, desc: 'Malaspina. Fast on foot. Falls on archers and settlers.' },
   sovereign: { name: 'Lord', age: 0, cost: {}, time: 1, hp: 130, atk: 9, type: 'm', rel: 1.8, am: 1, ap: 1, spd: 1.25, los: 7, tags: ['sovereign'], bonus: {}, desc: 'If your lord falls, the realm falls.' },
 };
 export const isMil = t => t !== 'settler' && t !== 'sovereign';
@@ -82,13 +86,17 @@ export const DECREES = {
 };
 export const DECREE_CD = 100;
 
-// Four powers of the Parma area. The lords and seats are historical, though
+// Powers of the Parma area. The lords and seats are historical, though
 // they lived up to two centuries apart; the strengths are the game's own.
 export const CIVS = {
   parma: { name: 'Parma', full: 'Commune of Parma', ruler: 'Giberto da Correggio', uu: 'carroccio', perk: 'Settlers cost 42 food. Fairer market rates.', col: 2, lore: 'The free city. Its people proclaimed Giberto lord and defender in 1303.' },
   pallavicino: { name: 'Pallavicino', full: 'Pallavicino of Busseto', ruler: 'Oberto Pallavicino', uu: 'mountbow', perk: 'Riders +15% health and train 20% faster.', col: 1, lore: 'Lords of the plain. Oberto was a cavalry captain and imperial vicar in Lombardy.' },
   rossi: { name: 'Rossi', full: 'Rossi of San Secondo', ruler: 'Pier Maria Rossi', uu: 'sapper', perk: 'Buildings +15% health. Stone and gold 10% faster.', col: 0, lore: 'Castle builders. Pier Maria raised Torrechiara between 1448 and 1460.' },
   landi: { name: 'Landi', full: 'Landi of Val Taro', ruler: 'Ubertino Landi', uu: 'ranger', perk: 'Timber gathered 15% faster. Archers +10% health.', col: 3, lore: 'Mountain lords. Ubertino fought on in the Apennines from Bardi and Compiano.' },
+  correggio: { name: 'Da Correggio', full: 'Da Correggio of Guardasone', ruler: 'Azzo da Correggio', uu: 'pavisier', perk: 'River tolls bring 12 gold every 30 seconds, and 12 more for each market, up to three.', col: 8, lore: 'Lords of the Enza and the Po tolls. Azzo seized Parma in 1341, with Petrarch at his side.' },
+  sanvitale: { name: 'Sanvitale', full: 'Sanvitale of Fontanellato', ruler: 'Giberto Sanvitale', uu: 'halberdier', perk: 'Towers and roccas +25% health and +1 range. Food gathered 10% faster.', col: 9, lore: 'Lords of Fontanellato, Noceto and Sala. Giberto became count of Fontanellato in the early 1400s.' },
+  terzi: { name: 'Terzi', full: 'Terzi of Sissa', ruler: 'Ottobuono Terzi', uu: 'condottiere', perk: 'Soldiers train 25% faster.', col: 10, lore: 'Captains for hire. Ottobuono made himself lord of Parma in 1404 and was murdered in 1409.' },
+  malaspina: { name: 'Malaspina', full: 'Malaspina of Lunigiana', ruler: 'Spinetta Malaspina', uu: 'raider', perk: 'Settlers and infantry walk 10% faster. Stone gathered 20% faster.', col: 11, lore: 'Lords beyond the Cisa pass. Spinetta was war captain of Parma against the Da Correggio in 1317.' },
 };
 // ultramarine, vermilion, saffron, madder purple
 export const COLORS = [
@@ -101,6 +109,11 @@ export const COLORS = [
   { base: '#ece4d2', dark: '#a89e88', light: '#ffffff' },
   { base: '#8a5a34', dark: '#573619', light: '#bd8a5e' },
   { base: '#2f8f8c', dark: '#1b5b5a', light: '#6cc2bd' },
+  // more powers: sky, pink, black, orange
+  { base: '#4fb0e2', dark: '#24708f', light: '#a5dcf6' },
+  { base: '#d9578f', dark: '#8f2c58', light: '#f29cc0' },
+  { base: '#40404c', dark: '#202028', light: '#80808f' },
+  { base: '#e8752a', dark: '#9a4410', light: '#f8ac74' },
 ];
 
 export const DIFFS = {
