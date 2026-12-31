@@ -24,6 +24,7 @@ svg{display:block}
 #quick button.on{background:var(--ink);color:var(--vel)}
 #quick button.warn{background:var(--red);color:#fff;animation:pulse .7s infinite alternate}
 #quick button.off{opacity:.45}
+#quick img{width:28px;height:32px;object-fit:contain}#quick .spd{font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
 #quick svg{width:26px;height:26px}
 #quick b{position:absolute;right:-5px;bottom:-4px;min-width:21px;height:21px;padding:0 5px;border-radius:11px;background:var(--red);color:#fff;font-size:13px;line-height:21px;text-align:center}
 @keyframes pulse{to{box-shadow:0 0 0 6px #b5311b77}}

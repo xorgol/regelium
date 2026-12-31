@@ -20,23 +20,26 @@ const onResize = () => { view.resize(); layout(); if (!G) hero(); }; addEventLis
 function save() { if (G && !net && !G.over && G.human >= 0) store.set(KEY, Sim.save(G)); }
 async function awake(on) { try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch { } }
 function begin(g) { G = g; ended = false; scr.innerHTML = ''; $('#hud').hidden = false; view.resize(); view.attach(G); ui.attach(G); const s = G.P[Math.max(0, G.human)].start; fallen = false; view.cam.z = innerWidth < 700 ? .8 : 1; layout(); view.look(s.x, s.y); running = true; acc = 0; last = performance.now(); awake(true); }
-let fallen = false;
+let fallen = false, fallAt = null;
 function start() { store.set('oathkeep.opt', JSON.stringify(opt)); store.del(KEY); begin(Sim.newGame({ ...opt, seed: (Math.random() * 2 ** 31) | 0 })); const s = SCENS[opt.scen]; if (s) { running = false; return card(`<p class="note">${s.year}</p><h2>${s.name}</h2><p>${s.brief}</p><p><b>${s.goal}</b></p><button class="big" data-a="resume">${tr('To arms')}</button>`); } ui.toast(tr('{r} rules {n}. Protect your lord.', { r: G.P[0].ruler, n: G.P[0].name }), 'good'); }
+function watch() { store.set('oathkeep.opt', JSON.stringify(opt)); begin(Sim.newGame({ ...opt, spectate: true, seed: (Math.random() * 2 ** 31) | 0 })); view.cam.z = innerWidth < 700 ? .62 : .85; view.look(G.P[0].start.x, G.P[0].start.y); ui.toast(tr('The camera follows the fighting until you move it. Tap a shield to visit a power.')); }
 function resumeGame() { scr.innerHTML = ''; running = true; last = performance.now(); awake(true); Snd.resume(); }
 function pause() { if (!G || G.over) return; if (net) return netMenu(); running = false; save(); awake(false); pauseMenu(); }
 
 function events() {
   for (const e of G.ev) {
     view.event(e); const near = e.x === undefined || (() => { const [x, y] = view.toScreen(e.x, e.y); return x > -80 && y > -80 && x < view.w + 80 && y < view.h + 80 && (G.human < 0 || G.vis[(e.y | 0) * G.n + (e.x | 0)]); })(), me = e.o === G.human;
+    if (G.human < 0) { if (e.e === 'alert') ui.action(e.x, e.y, false, e.o); else if (e.e === 'news' && e.k === 'join') ui.action(G.P[e.o].start.x, G.P[e.o].start.y); else if (e.e === 'fall') ui.action(...(fallAt || [G.P[e.o].start.x, G.P[e.o].start.y]), true); if (e.e === 'die' && e.t === 'sovereign') fallAt = [e.x, e.y]; }
     if (e.e === 'alert') { if (me) { Snd.play('alert'); view.pings.push({ x: e.x, y: e.y, t: performance.now() }); ui.toast(e.t === 'sovereign' ? tr('Your lord is under attack!') : e.t === 'settler' ? tr('Your settlers are under attack') : BLDS[e.t] ? tr('Your {x} is under attack', { x: BLDS[e.t].name.toLowerCase() }) : tr('Your troops are under attack'), 'bad', [e.x, e.y]); } }
     else if (e.e === 'age') { ui.toast(me ? tr('You have reached the {a}', { a: AGES[e.age].name }) : tr('{n} has reached the {a}', { n: G.P[e.o].name, a: AGES[e.age].name }), me ? 'good' : ''); if (me) Snd.play('age'); }
     else if (e.e === 'tech') { if (me) { ui.toast(tr('{x} researched', { x: TECHS[e.k].name }), 'good'); Snd.play('tech'); } }
     else if (e.e === 'built') { if (me) { Snd.play('built'); if (e.t !== 'wall') ui.toast(tr('{x} finished', { x: BLDS[e.t].name }), '', [e.x, e.y]); } }
     else if (e.e === 'trained') { if (me) Snd.play('trained'); }
-    else if (e.e === 'march') { if (e.to === G.human) { Snd.play('march'); ui.toast(tr('{n} is marching on you', { n: G.P[e.o].name }), 'bad'); } }
+    else if (e.e === 'march') { if (e.to === G.human) { Snd.play('march'); ui.toast(tr('{n} is marching on you', { n: G.P[e.o].name }), 'bad'); } else if (G.human < 0) { Snd.play('march'); ui.toast(tr('{n} marches on {m}', { n: G.P[e.o].name, m: G.P[e.to].name }), '', G.units.filter(u => u.o === e.o && u.t !== 'settler' && !u.gar).map(u => [u.x, u.y])[0]); } }
     else if (e.e === 'fall') { if (me && net && !G.over) { fallen = true; setTimeout(fallenCard, 2200); } Snd.play('fall'); ui.toast(tr('{r} has fallen. {n} is no more.', { r: G.P[e.o].ruler, n: G.P[e.o].name }), me ? 'bad' : 'good'); }
     else if (e.e === 'news' && e.k === 'mad') { if (e.by === G.human) { ui.toast(tr('{n} takes up arms against you', { n: G.P[e.o].name }), 'bad'); Snd.play('march'); } }
     else if (e.e === 'news' && e.k === 'join') { const n = G.P[e.o].name, mine = e.to === G.human, lost = e.from === G.human; ui.toast(mine ? tr('{n} joins you and will pay you tribute', { n }) : lost ? tr('{m} has taken {n} from you', { n, m: G.P[e.to].name }) : tr('{n} now answers to {m}', { n, m: G.P[e.to].name }), mine ? 'good' : lost ? 'bad' : '', [G.P[e.o].start.x, G.P[e.o].start.y]); if (mine) Snd.play('age'); else if (lost) Snd.play('alert'); }
+    else if (e.e === 'news' && e.k === 'ride') { ui.toast(tr('{r} rides out to settle the war', { r: G.P[e.o].ruler }), 'good', G.P[e.o].alive ? ui.seat(e.o) : undefined); Snd.play('march'); }
     else if (e.e === 'news' && e.k === 'losing') { if (e.from === G.human) { ui.toast(tr('{n} is about to fall. Send soldiers!', { n: G.P[e.o].name }), 'bad', [G.P[e.o].start.x, G.P[e.o].start.y]); Snd.play('alert'); } }
     else if (e.e === 'pay') { /* drawn over the village */ }
     else if (e.e === 'news') { ui.toast(e.k === 'hunt' ? tr('Frederick is out hunting and a feint has drawn off half his men. Vittoria is weak!') : e.k === 'boats' ? tr('Boats from the Po got through with food and gold') : tr('The cathedral will be spared'), e.k === 'holy' ? '' : 'good'); if (e.k !== 'holy') Snd.play('age'); }
@@ -47,10 +50,10 @@ function events() {
 }
 function loop(now) {
   requestAnimationFrame(loop); if (!G) return; const dt = Math.min(.25, (now - last) / 1000); last = now;
-  if (net) { if (running && !G.over) net.pump(dt); if (!G) return; } else if (running && !G.over) { acc += dt * speed; let k = 0; while (acc >= TICK && k++ < 6) { for (const l of [G.units, G.wild]) for (const u of l) { u._x = u.x; u._y = u.y; } Sim.step(G); acc -= TICK; } if (acc > TICK) acc = 0; if (G.ev.length) events(); }
+  if (net) { if (running && !G.over) net.pump(dt); if (!G) return; } else if (running && !G.over) { acc += dt * (G.human < 0 ? ui.speed : speed); let k = 0; while (acc >= TICK && k++ < (G.human < 0 ? 12 : 6)) { for (const l of [G.units, G.wild]) for (const u of l) { u._x = u.x; u._y = u.y; } Sim.step(G); acc -= TICK; } if (acc > TICK) acc = 0; if (G.ev.length) events(); }
   if (now - lastFog > 100) { lastFog = now; view.fogStep(); if ((view.mt = !view.mt)) view.miniStep(); } ui.frame(dt); if (now - lastUI > 200) { lastUI = now; ui.refresh(); }
   view.draw(ui, running ? Math.min(1, net ? net.alpha : acc / TICK) : 1, now); view.drawMini(now);
-  if (G.over && !ended) { ended = true; netWait([], 0); if (!net) store.del(KEY); awake(false); ui.select([]); setTimeout(endScreen, 2200); }
+  if (G.over && !ended) { ended = true; netWait([], 0); if (!net && G.human >= 0) store.del(KEY); awake(false); ui.select([]); setTimeout(endScreen, 2200); }
 }
 requestAnimationFrame(loop); setInterval(() => { if (running) save(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { Snd.suspend(); if (running && G && !G.over && !net) pause(); } else Snd.resume(); }); addEventListener('pagehide', save);
@@ -77,7 +80,7 @@ function title() {
   <fieldset><legend>${tr('Rivals')}</legend>${seg('foes', [[1, tr('One')], [2, tr('Two')], [3, tr('Three')]])}</fieldset>`}
   <fieldset><legend>${tr('Difficulty')}</legend>${seg('diff', Object.entries(DIFFS).map(([k, v]) => [k, v.name]))}<p class="note">${DIFFS[opt.diff].desc}</p></fieldset>
   ${opt.scen ? '' : `<fieldset><legend>${tr('Land')}</legend>${seg('map', Object.entries(MAPS).map(([k, v]) => [k, v.name]))}<p class="note">${MAPS[opt.map].desc}</p></fieldset>`}
-  <button class="big ${has ? 'alt' : ''}" data-a="start">${has ? tr('Start a new match') : tr('Start the match')}</button><button class="big alt" data-a="friends">${tr('Play with friends')}</button><div class="row"><button class="big alt" data-a="help">${tr('How to play')}</button>${sa ? '' : `<button class="big alt" data-a="install">${tr('Install')}</button>`}</div>${langSeg()}</div>`;
+  <button class="big ${has ? 'alt' : ''}" data-a="start">${has ? tr('Start a new match') : tr('Start the match')}</button><button class="big alt" data-a="friends">${tr('Play with friends')}</button><button class="big alt" data-a="watch">${tr('Watch the computer play')}</button><div class="row"><button class="big alt" data-a="help">${tr('How to play')}</button>${sa ? '' : `<button class="big alt" data-a="install">${tr('Install')}</button>`}</div>${langSeg()}</div>`;
   hero();
 }
 // ---------- playing with friends ----------
@@ -116,11 +119,13 @@ function netMenu() {
 function fallenCard() { if (net && G && !G.over && fallen) card(`<h2>${tr('{r} has fallen', { r: G.P[G.human].ruler })}</h2><p>${tr('Your realm is gone, but the match goes on.')}</p><button class="big" data-a="close">${tr('Watch the rest')}</button><button class="big alt" data-a="netleave">${tr('Leave the match')}</button>`); }
 function card(html) { scr.innerHTML = `<div class="veil"><div class="card">${html}</div></div>`; }
 function pauseMenu() {
+  if (G.human < 0) return card(`<h2>${tr('Paused')}</h2><p>${tr('{n} minutes into this war. Matches you watch are not saved.', { n: Math.floor(G.tick / 600) })}</p><button class="big" data-a="resume">${tr('Resume')}</button>
+  <div class="row"><button class="big alt" data-a="sfx">${tr(Snd.prefs.sfx ? 'Effects: on' : 'Effects: off')}</button><button class="big alt" data-a="music">${tr(Snd.prefs.music ? 'Music: on' : 'Music: off')}</button></div><button class="big alt" data-a="help">${tr('How to play')}</button><button class="big alt" data-a="quit">${tr('Stop watching')}</button>${langSeg()}`);
   card(`<h2>${tr('Paused')}</h2><p>${tr('{n} minutes into your reign. Progress is saved.', { n: Math.floor(G.tick / 600) })}</p><button class="big" data-a="resume">${tr('Resume')}</button><fieldset><legend>${tr('Speed')}</legend><div class="seg" data-k="speed">${[[.75, tr('Slow')], [1, tr('Normal')], [1.5, tr('Fast')], [2.5, tr('Rush')]].map(([v, l]) => `<button data-v="${v}" aria-pressed="${speed === v}">${l}</button>`).join('')}</div></fieldset>
   <div class="row"><button class="big alt" data-a="sfx">${tr(Snd.prefs.sfx ? 'Effects: on' : 'Effects: off')}</button><button class="big alt" data-a="music">${tr(Snd.prefs.music ? 'Music: on' : 'Music: off')}</button></div><div class="row"><button class="big alt" data-a="help">${tr('How to play')}</button><button class="big alt" data-a="quit">${tr('Save and quit')}</button></div><button class="big alt" data-a="resign">${tr('Abdicate')}</button>${langSeg()}`);
 }
 function endScreen() {
-  if (!G) return; const p = G.P[Math.max(0, G.human)], w = G.over.winner === G.human, champ = G.P[G.over.winner], sc = SCENS[G.opts.scen]; card(`<h2>${sc ? tr(w ? 'Victory' : 'Defeat') : w ? tr('Your lord stands alone') : net && champ ? tr('{n} wins', { n: champ.name }) : tr('{r} has fallen', { r: p.ruler })}</h2><p>${sc ? sc[w ? G.over.why || 'razed' : 'lost'] : w ? tr('Every rival is beaten. The lands of Parma answer to {n}.', { n: p.name }) : tr('Next time, keep them behind thick walls.')}</p><dl><dt>${tr('Length of reign')}</dt><dd>${Math.floor(G.tick / 600)} min</dd><dt>${tr('Enemies felled')}</dt><dd>${p.kills}</dd><dt>${tr('Losses')}</dt><dd>${p.lost}</dd><dt>${tr('Goods gathered')}</dt><dd>${Math.round(p.gathered)}</dd></dl>${net ? '' : `<button class="big" data-a="again">${tr('Play again')}</button>`}<div class="row"><button class="big alt" data-a="view">${tr('View the field')}</button><button class="big alt" data-a="home">${tr('Main menu')}</button></div>`);
+  if (!G) return; const see = G.human < 0, p = G.P[see ? G.over.winner ?? 0 : G.human], w = see ? G.over.winner !== undefined : G.over.winner === G.human, champ = G.P[G.over.winner], sc = SCENS[G.opts.scen]; card(`<h2>${see ? (w ? tr('{n} wins', { n: p.name }) : tr('Nobody is left')) : sc ? tr(w ? 'Victory' : 'Defeat') : w ? tr('Your lord stands alone') : net && champ ? tr('{n} wins', { n: champ.name }) : tr('{r} has fallen', { r: p.ruler })}</h2><p>${sc ? sc[(see ? !G.over.winner : w) ? G.over.why || 'razed' : 'lost'] : w ? tr('Every rival is beaten. The lands of Parma answer to {n}.', { n: p.name }) : tr('Next time, keep them behind thick walls.')}</p><dl><dt>${tr('Length of reign')}</dt><dd>${Math.floor(G.tick / 600)} min</dd><dt>${tr('Enemies felled')}</dt><dd>${p.kills}</dd><dt>${tr('Losses')}</dt><dd>${p.lost}</dd><dt>${tr('Goods gathered')}</dt><dd>${Math.round(p.gathered)}</dd></dl>${net ? '' : `<button class="big" data-a="${see ? 'watch' : 'again'}">${tr(see ? 'Watch another' : 'Play again')}</button>`}<div class="row"><button class="big alt" data-a="view">${tr('View the field')}</button><button class="big alt" data-a="home">${tr('Main menu')}</button></div>`);
 }
 function help() {
   scr.innerHTML = `<div class="page help"><h2>${tr('How to play')}</h2>
@@ -152,7 +157,7 @@ scr.addEventListener('click', e => {
     host() { const name = readName(); net = new Host(netHooks, { name, civ: opt.civ }, opt); room = net.view(0); lobby(); net.online(); },
     join() { const code = cleanCode($('#codein').value), name = readName(); invite = ''; if (location.search) history.replaceState(null, '', location.pathname); if (code.length !== 5) { $('.page .note').textContent = tr('A room code has five characters.'); return $('#codein').focus(); } net = new Guest(netHooks, { name }); card(`<h2>${tr('Joining…')}</h2><p>${tr('Looking for the room.')}</p><button class="big alt" data-a="friends">${tr('Cancel')}</button>`); net.online(code); },
     alone() { for (const p of G.P) if (p.i !== G.human) Sim.takeover(G, p.i, true); ended = false; resumeGame(); },
-    start, again: start, resume: resumeGame, help, install, home: title, view: () => { scr.innerHTML = ''; }, back: () => (G ? menu() : title()), quit: () => { save(); title(); },
+    start, watch, again: start, resume: resumeGame, help, install, home: title, view: () => { scr.innerHTML = ''; }, back: () => (G ? menu() : title()), quit: () => { save(); title(); },
     cont() { try { begin(Sim.load(store.get(KEY))); } catch (err) { console.error(err); store.del(KEY); title(); } }, sfx() { Snd.prefs.sfx = !Snd.prefs.sfx; snd(); menu(); }, music() { Snd.setMusic(!Snd.prefs.music); snd(); menu(); },
     resign() { if (b.dataset.sure) { if (net) { scr.innerHTML = ''; return ui.act({ t: 'resign' }); } resumeGame(); Sim.kill(G, Sim.sovereignOf(G, 0)); events(); } else { b.dataset.sure = 1; b.textContent = tr('Tap again to end your reign'); } },
   })[b.dataset.a]?.();

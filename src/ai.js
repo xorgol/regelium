@@ -2,7 +2,7 @@ import { atan2, cos, hypot, sin } from './dmath.js';
 // Computer opponents. They play through the same commands as the player and pay
 // the same prices. They do know where rival keeps stand, as they never scout.
 import { DIFFS, BLDS, UNITS, TECHS, AGES, CIVS, RES, isMil } from './data.js';
-import { command, setOrder, train, trainBlock, place, spotNear, canPay, countB, findRes, freeFarm, farmerOf, nearestDrop, sovereignOf, ageReady, decree, decreeBlock, swap, rectOf, forNear, hostile } from './sim.js';
+import { command, setOrder, train, trainBlock, place, spotNear, canPay, countB, findRes, freeFarm, farmerOf, nearestDrop, sovereignOf, ageReady, decree, decreeBlock, swap, rectOf, forNear, hostile, ungarrison } from './sim.js';
 import { rectDist } from './path.js';
 import { rng } from './map.js';
 
@@ -26,7 +26,12 @@ export function stepAI(G, p) {
     return !!place(G, p.i, t, s[0], s[1], ids);
   }
   function sov() {
-    const s = sovereignOf(G, p.i); if (!s) return; const safe = keep || hall;
+    const s = sovereignOf(G, p.i); if (!s) return;
+    if (G.opts.spectate && now > 2700) { // a watched war that drags on is settled by the lords in person
+      const q = G.P.filter(z => z.alive && !z.calm && hostile(G, z.i, p.i)).sort((a, b) => a.pop - b.pop)[0]; if (!q) return; if (!A.ride) { A.ride = 1; G.ev.push({ e: 'news', k: 'ride', o: p.i }); }
+      if (s.gar) ungarrison(G, s.gar, u => u.t === 'sovereign'); const t = sovereignOf(G, q.i) || q.start; if (n % 5 === 0 || !s.order) command(G, [s.id], { k: 'amove', x: t.x, y: t.y }); return;
+    }
+    const safe = keep || hall;
     if (s.gar) return; const danger = G.tick - p.alert < 80 && hypot(p.ax - s.x, p.ay - s.y) < 12;
     if (!danger && now < 60 && now > 4 && !decreeBlock(G, p.i)) decree(G, p.i, 'harvest');
     if (danger && !decreeBlock(G, p.i)) decree(G, p.i, 'hearth');
@@ -100,14 +105,16 @@ export function stepAI(G, p) {
     for (const q of G.P) { if (!q.calm || q.liege === p.i || !(q.liege === undefined ? G.blds.some(b => b.o === q.i) : hostile(G, q.liege, p.i) && q.ids.some(i => G.byId.has(i)))) continue; const d = hypot(q.start.x - hx, q.start.y - hy); if (d < bd) { bd = d; v = q; } }
     if (!v) return false; A.raid = { v: v.i, ids: free.slice(0, k).map(u => u.id), n: k, end: now + 150 }; return true;
   }
-  const target = q => { const b = G.blds.filter(z => z.o === q.i && (z.t === 'keep' || z.t === 'hall')).sort((a, c) => (a.t === 'keep' ? 0 : 1) - (c.t === 'keep' ? 0 : 1))[0]; if (b) return [b.x + 2, b.y + 2, b]; const s = sovereignOf(G, q.i), h = s?.gar && G.byId.get(s.gar); return h ? [h.x + 1, h.y + 1, h] : s ? [s.x, s.y, s] : null; };
+  const late = G.opts.spectate && now > 1200; // a match being watched has to come to an end
+  const target = q => { const g = G.goal && q.i === 1 && G.goal.ids.map(i => G.byId.get(i)).filter(Boolean).sort((a, c) => hypot(a.x - hx, a.y - hy) - hypot(c.x - hx, c.y - hy))[0]; if (g) return [g.x + 1, g.y + 1, g]; const b = G.blds.filter(z => z.o === q.i && (z.t === 'keep' || z.t === 'hall')).sort((a, c) => (a.t === 'keep' ? 0 : 1) - (c.t === 'keep' ? 0 : 1))[0]; if (b) return [b.x + 2, b.y + 2, b]; const s = sovereignOf(G, q.i), h = s?.gar && G.byId.get(s.gar); return h ? [h.x + 1, h.y + 1, h] : s ? [s.x, s.y, s] : null; };
   if (A.mode === 'grow' && now > A.next && army.length >= A.wave && !(p.age === 0 && now < D.first * 1.6)) {
-    const q = foes.sort((a, b) => hypot(a.start.x - hx, a.start.y - hy) - hypot(b.start.x - hx, b.start.y - hy))[rng(G) < .75 ? 0 : foes.length - 1];
+    const q = late ? foes.sort((a, b) => a.pop - b.pop)[0] : foes.sort((a, b) => hypot(a.start.x - hx, a.start.y - hy) - hypot(b.start.x - hx, b.start.y - hy))[rng(G) < .75 ? 0 : foes.length - 1];
     A.raid = null; A.mode = 'war'; A.tgt = q.i; A.size = army.length; A.troop = army.filter(u => !u.gar).map(u => u.id); A.go = 0; G.ev.push({ e: 'march', o: p.i, to: q.i });
   }
   if (A.mode === 'war') {
     const q = G.P[A.tgt], T = A.troop.map(i => G.byId.get(i)).filter(Boolean), t = q?.alive && target(q); A.troop = T.map(u => u.id);
-    if (!t || T.length < A.size * .25) { A.mode = 'grow'; A.next = now + (t ? D.every : 20); if (t) A.wave = Math.min(45, A.wave + D.grow); if (T.length) command(G, A.troop, { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
+    if (late && n % 15 === 0) for (const u of army) if (!u.gar && !A.troop.includes(u.id)) { A.troop.push(u.id); T.push(u); }
+    if (!t || T.length < A.size * .25) { A.mode = 'grow'; A.next = now + (t ? late ? 40 : D.every : 20); if (t) A.wave = Math.min(45, A.wave + D.grow); if (T.length) command(G, A.troop, { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
     if (n % 4 === 0 || !A.go) {
       const idle = T.filter(u => !u.order || !A.go), siege = idle.filter(u => UNITS[u.t].bldOnly || UNITS[u.t].aoe), men = idle.filter(u => !siege.includes(u)); A.go = 1;
       if (men.length) command(G, men.map(u => u.id), t[2].k === 'u' ? { k: 'attack', id: t[2].id } : { k: 'amove', x: t[0], y: t[1] });

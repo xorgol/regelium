@@ -136,7 +136,7 @@ export class View {
   event(e) {
     const vis = e.x === undefined || this.G.human < 0 || this.G.vis[(e.y | 0) * this.G.n + (e.x | 0)];
     if (e.e === 'gone' && e.r === 'wood') { this.stumps.push({ t: e.tile }); if (this.stumps.length > 250) this.stumps.shift(); }
-    if (e.e === 'pay' && e.o === this.G.human) this.add({ ...e });
+    if (e.e === 'pay' && (e.o === this.G.human || this.G.human < 0)) this.add({ ...e });
     if (vis && ['die', 'collapse', 'boom', 'decree', 'heal'].includes(e.e)) this.add({ ...e, col: e.o !== undefined ? this.G.P[e.o].col : 0 });
   }
   massif(x, y) { // four high tiles make one mountain, drawn from the front one; leftovers are foothills

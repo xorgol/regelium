@@ -1,7 +1,7 @@
 import { RES, RES_NAME, UNITS, BLDS, BUILD_MENU, TECHS, AGES, DECREES, isMil, WILD } from './data.js';
 import * as Sim from './sim.js';
 import { razed } from './scen.js';
-import { iconURL } from './art.js';
+import { iconURL, arms } from './art.js';
 import { I } from './icons.js';
 import { play } from './audio.js';
 import { tr } from './i18n.js';
@@ -20,11 +20,26 @@ export class UI {
   labels() {
     $('#menuBtn').setAttribute('aria-label', tr('Pause and menu'));
     $('#res').innerHTML = RES.map(r => `<span title="${RES_NAME[r]}">${I[r]}<b data-res="${r}"></b></span>`).join('') + `<span id="pop" title="${tr('Population')}">${I.pop}<b></b></span><span class="age"></span>`;
+    if (this.G?.human < 0) { $('#quick').innerHTML = `<button data-q="film" aria-label="${tr('Follow the action')}">${I.film}</button><button data-q="speed" class="spd" aria-label="${tr('Speed')}"></button>` + this.G.P.filter(p => !p.calm).map(p => `<button data-q="p${p.i}" aria-label="${p.name}"><img alt="" src="${arms(p.civ)}"></button>`).join(''); return; }
     $('#quick').innerHTML = `<button data-q="sov" aria-label="${tr('Go to your lord')}">${I.crown}</button><button data-q="idle" aria-label="${tr('Next idle settler')}">${I.idle}<b hidden></b></button><button data-q="army" aria-label="${tr('Select all troops')}">${I.army}</button><button data-q="lasso" aria-label="${tr('Drag a box to select')}">${I.lasso}</button>`;
   }
-  attach(G) { this.G = G; this.sel.clear(); this.place = this.mode = this.box = this.rally = null; this.sig = ''; this.vel = [0, 0]; $('#bar').hidden = true; $('#toasts').innerHTML = ''; this.coachInit(); this.refresh(true); }
+  attach(G) { this.G = G; this.eye = 0; this.film = G.human < 0; this.glide = null; this.cut = 0; this.speed = 1; this.goalKey = ''; this.labels(); this.sel.clear(); this.place = this.mode = this.box = this.rally = null; this.sig = ''; this.vel = [0, 0]; $('#bar').hidden = true; $('#toasts').innerHTML = ''; this.coachInit(); this.refresh(true); }
   act(c) { return this.hooks.act(c); }
-  get me() { return this.G.P[Math.max(0, this.G.human)]; }
+  get me() { return this.G.P[this.G.human < 0 ? this.eye : this.G.human]; }
+  // --- watching: the camera cuts to the fighting, and wanders when it is quiet
+  see(x, y) { const c = this.v.cam, from = [c.x, c.y]; this.v.look(x, y); this.glide = [c.x, c.y]; if (Math.hypot(c.x - from[0], c.y - from[1]) < 1800) [c.x, c.y] = from; this.cut = performance.now(); }
+  seat(i) { const G = this.G, s = Sim.sovereignOf(G, i), h = s?.gar ? G.byId.get(s.gar) : s; return h ? Sim.center(h) : [G.P[i].start.x, G.P[i].start.y]; }
+  action(x, y, big, o) { if (this.film && performance.now() - this.cut > (big ? 1500 : 6000)) { this.see(x, y); if (o !== undefined && !this.G.P[o].calm) this.eye = o; } }
+  watch(q) {
+    if (q === 'speed') this.speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[this.speed]; else if (q === 'film') { this.film = !this.film; if (!this.film) this.glide = null; else this.toast(tr('The camera follows the fighting')); } else { this.eye = +q.slice(1); this.film = false; if (this.me.alive) this.see(...this.seat(this.eye)); }
+    play('tap'); this.refresh(true);
+  }
+  watchFrame(dt) {
+    const c = this.v.cam; if (this.moved) { this.film = false; this.glide = null; }
+    if (this.glide) { const f = 1 - Math.pow(.04, dt); c.x += (this.glide[0] - c.x) * f; c.y += (this.glide[1] - c.y) * f; if (Math.hypot(this.glide[0] - c.x, this.glide[1] - c.y) < 3) this.glide = null; }
+    if (this.film && performance.now() - this.cut > 14000 && !this.G.over) { const l = this.G.P.filter(p => p.alive && !p.calm); this.turn = ((this.turn || 0) + 1) % l.length; this.eye = l[this.turn].i; this.see(...this.seat(this.eye)); }
+    this.moved = false;
+  }
   ents() { const out = []; for (const id of this.sel) { const e = this.G.byId.get(id); if (e && !(e.k === 'u' && e.gar)) out.push(e); else this.sel.delete(id); } return out; }
   mine() { return this.ents().filter(e => e.o === this.G.human); }
   myUnits() { return this.mine().filter(e => e.k === 'u'); }
@@ -75,7 +90,7 @@ export class UI {
   setRally(sx, sy) { const b = this.mine().filter(z => z.k === 'b'), [x, y] = this.v.toWorld(sx, sy), t = this.resAt(sx, sy), r = t >= 0 ? { x: t % this.G.n + .5, y: (t / this.G.n | 0) + .5 } : { x, y }; if (b.length) { this.act({ t: 'rally', ids: b.map(z => z.id), ...r }); this.rally = r; play('go'); } this.refresh(true); }
   boxSelect() { const [a, b, c, d] = this.box, x0 = Math.min(a, c), x1 = Math.max(a, c), y0 = Math.min(b, d), y1 = Math.max(b, d); let l = this.G.units.filter(u => { if (u.o !== this.G.human || u.gar) return false; const [x, y] = this.v.toScreen(u.x, u.y), q = y - 12 * this.v.cam.z; return x >= x0 && x <= x1 && q >= y0 && q <= y1; }); const mil = l.filter(u => isMil(u.t)); if (mil.length && l.filter(u => u.t === 'settler').length < mil.length * 2) l = mil; else if (mil.length) l = l.filter(u => u.t === 'settler'); else if (l.length > 1) l = l.filter(u => u.t !== 'sovereign'); this.box = null; if (l.length) this.select(l); }
   quick(q) {
-    const G = this.G; if (G.human < 0) return;
+    const G = this.G; if (G.human < 0) { if (/^(film|speed|p\d)$/.test(q)) this.watch(q); return; }
     if (q === 'sov') { const s = Sim.sovereignOf(G, G.human); if (!s) return; const h = s.gar && G.byId.get(s.gar); this.v.look(s.x, s.y); this.select([h || s]); }
     if (q === 'idle') { const l = this.idlers(); if (!l.length) return this.toast(tr('Every settler is working')); this.ii = ((this.ii || 0) + 1) % l.length; const u = l[this.ii]; this.v.look(u.x, u.y); this.select([u]); }
     if (q === 'army') { const l = G.units.filter(u => u.o === G.human && isMil(u.t) && !u.gar); if (!l.length) return this.toast(tr('You have no troops yet')); this.select(l); }
@@ -109,9 +124,9 @@ export class UI {
     cv.addEventListener('pointerdown', e => {
       if (!this.G) return; cv.setPointerCapture(e.pointerId); const p = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), type: e.pointerType, btn: e.button, moved: false }; this.ptr.set(e.pointerId, p); this.vel = [0, 0]; clearTimeout(this.lp);
       const mouse = p.type === 'mouse';
-      if (this.ptr.size === 2) { this.box = null; this.drag = 'pinch'; for (const q of this.ptr.values()) q.moved = true; return; }
-      if (mouse) { this.drag = p.btn === 1 ? 'pan' : p.btn === 0 ? (this.place?.t === 'wall' ? 'wall' : this.place ? 'none' : 'box') : 'none'; if (p.btn === 1) e.preventDefault(); }
-      else { this.drag = 'pan'; if (this.place) { const [x, y] = this.v.toWorld(p.x, p.y), s = BLDS[this.place.t].s, q = this.place; if (q.t === 'wall') this.drag = 'wall'; else if (x > q.x - .7 && y > q.y - .7 && x < q.x + s + .7 && y < q.y + s + .7) this.drag = 'ghost'; } else if (this.lasso) this.drag = 'box'; else this.lp = setTimeout(() => { if (!p.moved && this.ptr.size === 1) { this.drag = 'box'; navigator.vibrate?.(15); this.box = [p.x, p.y, p.x, p.y]; p.long = true; } }, 340); }
+      if (this.ptr.size === 2) { this.box = null; this.drag = 'pinch'; this.moved = true; for (const q of this.ptr.values()) q.moved = true; return; }
+      if (mouse) { this.drag = p.btn === 1 || (p.btn === 0 && this.G.human < 0) ? 'pan' : p.btn === 0 ? (this.place?.t === 'wall' ? 'wall' : this.place ? 'none' : 'box') : 'none'; if (p.btn === 1) e.preventDefault(); }
+      else { this.drag = 'pan'; if (this.place) { const [x, y] = this.v.toWorld(p.x, p.y), s = BLDS[this.place.t].s, q = this.place; if (q.t === 'wall') this.drag = 'wall'; else if (x > q.x - .7 && y > q.y - .7 && x < q.x + s + .7 && y < q.y + s + .7) this.drag = 'ghost'; } else if (this.lasso) this.drag = 'box'; else if (this.G.human >= 0) this.lp = setTimeout(() => { if (!p.moved && this.ptr.size === 1) { this.drag = 'box'; navigator.vibrate?.(15); this.box = [p.x, p.y, p.x, p.y]; p.long = true; } }, 340); }
       if (this.drag === 'wall') { const [x, y] = this.v.toWorld(p.x, p.y); this.place.x0 = x | 0; this.place.y0 = y | 0; }
     });
     cv.addEventListener('pointermove', e => {
@@ -119,7 +134,7 @@ export class UI {
       if (this.drag === 'pinch' && this.ptr.size === 2) { const [a, b] = [...this.ptr.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y); c.x -= dx / 2 / c.z; c.y -= dy / 2 / c.z; this.v.zoom(d1 / (d0 || 1), (a.x + b.x) / 2, (a.y + b.y) / 2); return; }
       if (!p.moved) { if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < (p.type === 'mouse' ? 4 : 9)) return; p.moved = true; clearTimeout(this.lp); }
       p.x = e.clientX; p.y = e.clientY;
-      if (this.drag === 'pan') { c.x -= dx / c.z; c.y -= dy / c.z; this.vel = [dx / c.z, dy / c.z]; p.last = performance.now(); this.v.clamp(); } else if (this.drag === 'box') this.box = [p.sx, p.sy, p.x, p.y]; else if (this.drag === 'ghost') this.ghostTo(p.x, p.y); else if (this.drag === 'wall') this.wallTo(p.x, p.y);
+      if (this.drag === 'pan') { this.moved = true; c.x -= dx / c.z; c.y -= dy / c.z; this.vel = [dx / c.z, dy / c.z]; p.last = performance.now(); this.v.clamp(); } else if (this.drag === 'box') this.box = [p.sx, p.sy, p.x, p.y]; else if (this.drag === 'ghost') this.ghostTo(p.x, p.y); else if (this.drag === 'wall') this.wallTo(p.x, p.y);
     });
     const up = e => {
       const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); clearTimeout(this.lp); if (this.drag === 'pinch') { if (!this.ptr.size) this.drag = null; return; } const cancel = e.type === 'pointercancel';
@@ -129,21 +144,23 @@ export class UI {
       this.tap(p.x, p.y, p.type !== 'mouse', e.shiftKey);
     }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', e => { e.preventDefault(); if (this.G) this.v.zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0014)), e.clientX, e.clientY); }, { passive: false });
-    const mini = this.v.mini, go = e => { if (e.buttons || e.type === 'pointerdown') { const r = mini.getBoundingClientRect(); this.v.look(...this.v.miniToWorld(e.clientX - r.left, e.clientY - r.top)); } }; mini.addEventListener('pointerdown', e => { mini.setPointerCapture(e.pointerId); go(e); }); mini.addEventListener('pointermove', go);
+    const mini = this.v.mini, go = e => { if (e.buttons || e.type === 'pointerdown') { this.film = false; this.glide = null; const r = mini.getBoundingClientRect(); this.v.look(...this.v.miniToWorld(e.clientX - r.left, e.clientY - r.top)); } }; mini.addEventListener('pointerdown', e => { mini.setPointerCapture(e.pointerId); go(e); }); mini.addEventListener('pointermove', go);
     addEventListener('keydown', e => {
       if (!this.G || !$('#screen').matches(':empty')) return; const k = e.key.toLowerCase(); if (/^[1-9]$/.test(k)) { if (e.ctrlKey || e.metaKey) { this.groups[k] = [...this.sel]; e.preventDefault(); } else if (this.groups[k]) this.select(this.groups[k].map(i => this.G.byId.get(i)).filter(z => z && !(z.k === 'u' && z.gar))); return; } if (e.metaKey || e.ctrlKey) return;
       if (k === 'escape') { if (this.place) { this.place = null; this.bar(); } else if (this.sel.size) this.select([]); else this.hooks.pause(); } if (k === ' ') { e.preventDefault(); this.quick('sov'); } if (k === '.') this.quick('idle'); if (k === 'q') this.quick('army'); if (k === 'f' && this.myUnits().length) { this.mode = 'amove'; this.refresh(true); } if (k === 'x') this.act({ t: 'stop', ids: this.myUnits().map(u => u.id) }); this.keys.add(k);
     }); addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase())); addEventListener('blur', () => this.keys.clear());
   }
-  frame(dt) { const c = this.v.cam, k = this.keys, s = dt * 900 / c.z, has = (...a) => a.some(z => k.has(z)); const dx = (has('d', 'arrowright') ? 1 : 0) - (has('a', 'arrowleft') ? 1 : 0), dy = (has('s', 'arrowdown') ? 1 : 0) - (has('w', 'arrowup') ? 1 : 0); if (dx || dy) { c.x += dx * s; c.y += dy * s; this.v.clamp(); } if (!this.ptr.size && (Math.abs(this.vel[0]) > .1 || Math.abs(this.vel[1]) > .1)) { c.x -= this.vel[0]; c.y -= this.vel[1]; const f = Math.pow(.92, dt * 60); this.vel[0] *= f; this.vel[1] *= f; this.v.clamp(); } }
+  frame(dt) { if (this.G.human < 0) this.watchFrame(dt); const c = this.v.cam, k = this.keys, s = dt * 900 / c.z, has = (...a) => a.some(z => k.has(z)); const dx = (has('d', 'arrowright') ? 1 : 0) - (has('a', 'arrowleft') ? 1 : 0), dy = (has('s', 'arrowdown') ? 1 : 0) - (has('w', 'arrowup') ? 1 : 0); if (dx || dy) { this.moved = true; c.x += dx * s; c.y += dy * s; this.v.clamp(); } if (!this.ptr.size && (Math.abs(this.vel[0]) > .1 || Math.abs(this.vel[1]) > .1)) { c.x -= this.vel[0]; c.y -= this.vel[1]; const f = Math.pow(.92, dt * 60); this.vel[0] *= f; this.vel[1] *= f; this.v.clamp(); } }
 
   // ---------- panel ----------
   refresh(force) {
     const G = this.G, p = this.me; if (!G) return; for (const r of RES) $(`[data-res=${r}]`).textContent = Math.floor(p.res[r]);
     const pop = $('#pop'); pop.querySelector('b').textContent = `${p.pop}/${p.cap}`; pop.classList.toggle('full', p.pop >= p.cap); $('.age').textContent = innerWidth > 480 ? AGES[p.age].name : ['I', 'II', 'III'][p.age];
+    if (G.human < 0) this.watchBar(); else {
     const go = G.goal, ge = $('#goal'); ge.hidden = !go || !!G.over; if (go) { const s = Math.max(0, Math.ceil((go.end - G.tick) / 10)), t = [tr('Razed: {a} of {n}', { a: razed(G), n: go.n }), go.end ? tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` }) : '', go.hunt ? tr('Frederick is away. Strike now!') : ''].join('|'); if (t !== this.goalKey) { this.goalKey = t; const [a, b, c] = t.split('|'); ge.innerHTML = `${b ? `<b>${b}</b>` : ''}${b ? a : `<b>${a}</b>`}${c ? `<br>${c}` : ''}`; } }
     const idle = this.idlers().length, ib = $('[data-q=idle]'), n = ib.querySelector('b'); n.hidden = !idle; n.textContent = idle; ib.classList.toggle('off', !idle); $('[data-q=lasso]').classList.toggle('on', !!this.lasso);
     const s = Sim.sovereignOf(G, G.human), sb = $('[data-q=sov]'); sb.classList.toggle('warn', !!s && ((G.tick - (s.hurt || -99) < 50) || (!s.gar && s.hp < Sim.stat(G, s).hp * .5))); sb.classList.toggle('on', !!s?.gar);
+    }
     this.coach(); if (this.place) return this.barState();
     const es = this.ents(), panel = $('#panel'); if (!es.length) { if (!panel.hidden || force) { panel.hidden = true; this.sig = ''; this.hooks.layout(); } return; }
     const one = es.length === 1 && es[0], cnt = {}; for (const e of es) cnt[e.t] = (cnt[e.t] || 0) + 1;
@@ -152,9 +169,15 @@ export class UI {
     if (one) { const m = Sim.stat(G, one).hp, hp = panel.querySelector('.hp i'); if (hp) hp.style.width = Math.max(0, one.hp / m * 100) + '%'; const st = panel.querySelector('.st'), vil = one.k === 'b' && G.P.find(p => p.liege === one.o && p.ids.includes(one.id)); if (st) st.textContent = this.status(one, m) + (vil && one.o === G.human ? `. ${tr('{n} pays you {x} every 30 seconds', { n: vil.name, x: Object.entries(Sim.whoOf(G, vil).pays).map(([r, n]) => `${n} ${RES_NAME[r].toLowerCase()}`).join(', ') })}` : ''); const q = one.q?.[0], qi = panel.querySelector('.queue i'); if (q && qi) qi.style.width = (1 - q.left / q.time) * 100 + '%'; }
     this.btns.forEach(b => { if (!b.block) return; const r = b.block(); b.el.classList.toggle('off', !!r); b.el.querySelectorAll('.cost span').forEach(z => z.classList.toggle('lack', p.res[z.dataset.r] < +z.dataset.n)); if (b.em) b.em.textContent = r && r !== tr('Not enough resources') ? r : b.desc; });
   }
+  watchBar() {
+    const G = this.G, p = this.me, q = $('#quick'), men = G.units.filter(u => u.o === p.i), n = men.filter(u => isMil(u.t)).length, v = G.P.filter(z => z.liege === p.i).length, go = G.goal, ge = $('#goal'); ge.hidden = !!G.over;
+    const s = go?.end ? Math.max(0, Math.ceil((go.end - G.tick) / 10)) : 0, t = `<b>${p.name}</b>${p.alive ? [tr('Troops: {n}', { n }), tr('Settlers: {n}', { n: men.filter(u => u.t === 'settler').length }), ...(v ? [tr('Villages: {n}', { n: v })] : []), ...(go ? [tr('Razed: {a} of {n}', { a: razed(G), n: go.n })] : []), ...(s ? [tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` })] : [])].join('<br>') : tr('Fallen')}`;
+    if (t !== this.goalKey) { this.goalKey = t; ge.innerHTML = t; } q.querySelector('[data-q=film]').classList.toggle('on', this.film); q.querySelector('.spd').textContent = `${this.speed}×`;
+    for (const z of G.P) { const b = q.querySelector(`[data-q=p${z.i}]`); if (b) { b.classList.toggle('off', !z.alive); b.classList.toggle('on', z.i === this.eye); } }
+  }
   status(e, m) {
     const G = this.G, hp = `${Math.ceil(e.hp)}/${m}`, s = Sim.stat(G, e); if (e.k === 'b') return e.done ? (e.stall ? tr('Build houses: no room for more people') : e.t === 'farm' ? (Sim.farmerOf(G, e) ? tr('Being worked') : tr('Needs a settler')) : s.atk ? `${hp}, ${tr('attack')} ${s.atk}, ${tr('range')} ${s.rng}` : hp) : `${tr('Building')} ${Math.floor(e.prog * 100)}%`;
-    if (e.o !== G.human) return hp; const o = e.order; if (e.t === 'settler') return `${hp}. ` + (!o ? (e.idleWhy === 'nodrop' ? tr('Nowhere to store goods') : tr('Idle')) : { gather: tr('Gathering {x}', { x: (RES_NAME[o.r] || '').toLowerCase() }), farm: tr('Farming'), build: tr('Building'), move: tr('Walking'), garrison: tr('Taking shelter'), drop: tr('Storing goods') }[o.k] || tr('Fighting')) + (e.carry ? tr(', carrying {n}', { n: Math.floor(e.carry.n) }) : '');
+    if (e.o !== G.human && G.human >= 0) return hp; const o = e.order; if (e.t === 'settler') return `${hp}. ` + (!o ? (e.idleWhy === 'nodrop' ? tr('Nowhere to store goods') : tr('Idle')) : { gather: tr('Gathering {x}', { x: (RES_NAME[o.r] || '').toLowerCase() }), farm: tr('Farming'), build: tr('Building'), move: tr('Walking'), garrison: tr('Taking shelter'), drop: tr('Storing goods') }[o.k] || tr('Fighting')) + (e.carry ? tr(', carrying {n}', { n: Math.floor(e.carry.n) }) : '');
     return `${hp}, ${tr('attack')} ${s.atk}, ${tr('armour')} ${s.am}/${s.ap}` + (s.rng ? `, ${tr('range')} ${s.rng}` : '');
   }
   build(es, one, cnt) {
