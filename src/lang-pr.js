@@ -110,7 +110,7 @@ export default {
   "Borgo San Donnino": "Borgh San Donén",
   "Parma razes the town now called Fidenza": "Pärma la buta zò la citè che adésa la s' ciäma Fidénsa",
   "Borgo San Donnino, today's Fidenza, shelters Parma's exiles. In 1268 Parma and its allies besieged it and had to withdraw. A year later they came back.": "Borgh San Donén, Fidénsa 'd incó, al ten a man chi è stè casè via da Pärma. Dal 1268 Pärma e i so amigh i l'àn asediè, mo j àn dovù andär via. N'an dòp j én tornè.",
-  "Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose. The villages along the way are at peace with you.": "Buta zò tutt il ca dal borgh, mo miga i mur, il tòrri, i camp e al Dòm. S'al móra al podestè, t'è pèrs. I paéz longh la sträda i vólon la päza.",
+  "Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose. Torre di Sinibaldo and Soragna send the town food, gold and soldiers: take them first, and they will send them to you.": "Buta zò tutt il ca dal borgh, mo miga i mur, il tòrri, i camp e al Dòm. S'al móra al podestè, t'è pèrs. Torre di Sinibaldo e Soragna i mandon al borgh da magnär, or e soldè: ciapia par primi e i t'i mandaran a ti.",
   "The town is levelled and its people are sent to live along the road to Parma. The cathedral still stands today.": "Al borgh l'é tutt zò, e la génta la va a stär longh la sträda pr'andär a Pärma. Al Dòm l'é ancòrra in pè incó.",
   "The podestà is dead and the army goes home. Borgo San Donnino stands.": "Al podestè l'é mòrt e i soldè i tórnon a ca. Borgh San Donén l'é ancòrra in pè.",
   "Siege of Parma": "L'asédi 'd Pärma",
@@ -202,4 +202,6 @@ export default {
   "Rejoin the shared match": "Torna ìnt la partìda in compagnìa",
   "Continue watching": "Va avanti a guardär",
   "{n} minutes into this war. Progress is saved.": "{n} minud ed guèra. La partìda l'é salväda.",
+  "{n} sends you soldiers": "{n} at manda di soldè",
+  "Villages: {a} yours, {b} theirs": "Paéz: {a} to, {b} so",
 };

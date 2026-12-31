@@ -105,7 +105,7 @@ export default {
   "Borgo San Donnino": "Borgo San Donnino",
   "Parma razes the town now called Fidenza": "Parma rade al suolo la città che oggi si chiama Fidenza",
   "Borgo San Donnino, today's Fidenza, shelters Parma's exiles. In 1268 Parma and its allies besieged it and had to withdraw. A year later they came back.": "Borgo San Donnino, l'odierna Fidenza, dà rifugio ai fuorusciti di Parma. Nel 1268 Parma e i suoi alleati la assediarono e dovettero ritirarsi. Un anno dopo tornarono.",
-  "Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose. The villages along the way are at peace with you.": "Distruggi ogni edificio del borgo, tranne mura, torri, campi e cattedrale. Se il tuo podestà muore, hai perso. I villaggi lungo la strada sono in pace con te.",
+  "Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose. Torre di Sinibaldo and Soragna send the town food, gold and soldiers: take them first, and they will send them to you.": "Distruggi ogni edificio del borgo, tranne mura, torri, campi e cattedrale. Se il tuo podestà muore, hai perso. Torre di Sinibaldo e Soragna mandano al borgo cibo, oro e soldati: prendile per prime e li manderanno a te.",
   "The town is levelled and its people are sent to live along the road to Parma. The cathedral still stands today.": "Il borgo è raso al suolo e gli abitanti sono mandati a vivere lungo la strada per Parma. La cattedrale è ancora in piedi oggi.",
   "The podestà is dead and the army goes home. Borgo San Donnino stands.": "Il podestà è morto e l'esercito torna a casa. Borgo San Donnino resiste.",
   "Siege of Parma": "Assedio di Parma",
@@ -197,4 +197,6 @@ export default {
   "Rejoin the shared match": "Rientra nella partita condivisa",
   "Continue watching": "Continua a guardare",
   "{n} minutes into this war. Progress is saved.": "{n} minuti di guerra. La partita è salvata.",
+  "{n} sends you soldiers": "{n} ti manda soldati",
+  "Villages: {a} yours, {b} theirs": "Villaggi: {a} tuoi, {b} loro",
 };

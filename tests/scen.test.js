@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { newGame, step, save, load, checksum, kill, sovereignOf, findRes, apply, addBld, setOrder, spawn, hurt } from '../src/sim.js';
 import { MAPS, isMil } from '../src/data.js';
 import { PEAK, WATER } from '../src/map.js';
+import { razed } from '../src/scen.js';
 const mk = (scen, o = {}) => newGame({ scen, civ: 'landi', foes: 3, map: 'heath', diff: 'knight', seed: 3, ...o });
 test('province map: every seat has goods, room and a way to the others', () => {
   const C = ['parma', 'pallavicino', 'rossi', 'landi']; assert.deepEqual(Object.keys(MAPS).includes('siege'), false);
@@ -33,11 +34,11 @@ test('a building site sealed off by trees does not trap settlers in an endless s
   for (let i = 0; i < 900; i++) { step(G); G.ev.length = 0; } assert.ok(!G.byId.has(b.id), 'given up'); assert.ok(miss < 40, 'failed searches: ' + miss);
 });
 test('Borgo: Parma is a working city, and the villages keep the peace until attacked', () => {
-  const G = mk('borgo'), mine = G.blds.filter(b => !b.o && !['wall', 'gate', 'tower'].includes(b.t)); assert.equal(G.P.length, 6); assert.ok(mine.length >= 30, 'city ' + mine.length); assert.ok(mine.filter(b => b.t === 'farm').length >= 5);
-  const home = i => G.blds.filter(b => b.o === i && b.t !== 'farm').length, was = [2, 3, 4, 5].map(home); assert.ok(was.every(n => n >= 5), was.join());
-  const v = G.blds.find(b => b.o === 2 && b.t === 'house'), men = [0, 1, 2, 3, 4, 5].map(i => spawn(G, 0, 'swordsman', v.x + 3 + i * .5, v.y + 3)); for (let i = 0; i < 300; i++) { step(G); G.ev.length = 0; }
-  assert.deepEqual([2, 3, 4, 5].map(home), was); assert.ok(men.every(m => m.hp === G.P[0].st.swordsman.hp)); assert.ok(!G.P[2].mad); assert.ok(G.P[2].gathered > 0, 'fields are worked');
-  apply(G, 0, { t: 'attack', ids: men.map(m => m.id), id: v.id }); for (let i = 0; i < 200; i++) { step(G); G.ev.length = 0; } assert.ok(G.P[2].mad[0]); assert.ok(!G.P[3].mad); assert.ok(men.some(m => m.hp < G.P[0].st.swordsman.hp), 'they fight back');
+  const G = mk('borgo'); G.P[1].ai = null; const mine = G.blds.filter(b => !b.o && !['wall', 'gate', 'tower'].includes(b.t)); assert.equal(G.P.length, 6); assert.ok(mine.length >= 30, 'city ' + mine.length); assert.ok(mine.filter(b => b.t === 'farm').length >= 5);
+  const home = i => G.blds.filter(b => b.o === i && b.t !== 'farm').length, free = [2, 5], was = free.map(home); assert.ok(was.every(n => n >= 5), was.join()); assert.equal(G.P[3].liege, 1); assert.equal(G.P[4].liege, 1);
+  const v = G.blds.find(b => b.o === 5 && b.t === 'house'), men = [0, 1, 2, 3, 4, 5].map(i => spawn(G, 0, 'swordsman', v.x + 3 + i * .5, v.y + 3)); for (let i = 0; i < 300; i++) { step(G); G.ev.length = 0; }
+  assert.deepEqual(free.map(home), was); assert.ok(men.every(m => m.hp === G.P[0].st.swordsman.hp)); assert.ok(!G.P[5].mad); assert.ok(G.P[5].gathered > 0, 'fields are worked');
+  apply(G, 0, { t: 'attack', ids: men.map(m => m.id), id: v.id }); for (let i = 0; i < 200; i++) { step(G); G.ev.length = 0; } assert.ok(G.P[5].mad[0]); assert.ok(!G.P[2].mad); assert.ok(men.some(m => m.hp < G.P[0].st.swordsman.hp), 'they fight back');
 });
 const guards = (G, i) => G.units.filter(u => u.o === i && isMil(u.t)), run = (G, k) => { for (let i = 0; i < k; i++) { step(G); G.ev.length = 0; } };
 test('a village joins whoever beats its guards, pays them, and can be taken back', () => {
@@ -53,4 +54,9 @@ test('a village joins whoever beats its guards, pays them, and can be taken back
 });
 test('computer players take villages too', () => {
   const G = newGame({ civ: 'parma', foes: 3, map: 'province', diff: 'knight', seed: 2, spectate: true }); while (G.tick < 9000 && !G.P.some(p => p.liege !== undefined)) run(G, 50); assert.ok(G.P.some(p => p.liege !== undefined));
+});
+test('Borgo: sworn villages send men to whoever holds them', () => {
+  const G = mk('borgo'), v = G.P[4], n = G.goal.n; G.P[1].ai = null; assert.ok(!v.ids.some(i => G.goal.ids.includes(i)), 'a village is not part of the town'); run(G, 920); assert.ok(v.men.length >= 2 && v.men.every(i => G.byId.get(i).o === 1));
+  for (const u of G.units.slice()) if (u.o === 1 && isMil(u.t) && Math.hypot(u.x - v.start.x, u.y - v.start.y) < 14) kill(G, u); for (let i = 0; i < 6; i++) spawn(G, 0, 'swordsman', v.start.x + 5 + i % 3, v.start.y + 5 + (i >> 1)).stance = 1; run(G, 100); assert.equal(v.liege, 0); assert.equal(G.goal.n, n); assert.equal(razed(G), 0);
+  run(G, 920); assert.ok(v.men.some(i => G.byId.get(i)?.o === 0)); for (let i = 0; i < 6; i++) run(G, 900); assert.ok(v.men.length <= 7, 'levy ' + v.men.length);
 });

@@ -23,9 +23,9 @@ export function setup(G) {
     for (let y = -14; y < 15; y++) for (let x = -14; x < 15; x++) { const t = (us.start.y + y) * G.n + us.start.x + x; if (G.res[t] === 1 && (x * 7 + y * 13) % 6) G.res[t] = G.amt[t] = 0; } // gardens, not a forest
     const duomo = town(G, 0, ['chapel', 'market', 'barracks', 'smithy', 'range', 'stable', 'workshop', 'barracks', 'mill', ...Array(20).fill('house'), ...Array(7).fill('farm')], 15, 1)[0]; ring(G, 0, us.start, 15);
     for (let i = 0; i < 14; i++) spawn(G, 0, 'settler', us.start.x + cos(i * .45) * 5, us.start.y + sin(i * .45) * 5); busy(G, 0);
-    army(G, 0, 18, [['spearman', 10], ['swordsman', 10], ['archer', 10], ['lancer', 5], ['mender', 1], ['ram', 3], ['slinger', 1]]);
+    army(G, 0, 18, [['spearman', 8], ['swordsman', 6], ['archer', 8], ['lancer', 3], ['mender', 1], ['ram', 2]]);
     const san = town(G, 1, ['chapel'])[0]; san.holy = 1; town(G, 1, TOWN); ring(G, 1, foe.start, 12, 6); Object.assign(foe.res, { food: 500 + hard * 150, wood: 500 + hard * 100, gold: 250 + hard * 150, stone: 250 });
-    army(G, 1, 7, [['spearman', 8 + hard * 2], ['swordsman', 3 + hard], ['archer', 7 + hard * 2], ['lancer', 1 + hard]]); foe.ai.next = 420 - hard * 60;
+    army(G, 1, 7, [['spearman', 9 + hard * 4], ['swordsman', 5 + hard * 3], ['archer', 9 + hard * 4], ['lancer', 2 + hard * 2]]); foe.ai.next = 420 - hard * 60;
     G.marks = [['Parma', us.start.x - 6, us.start.y - 6], ['Duomo', duomo.x + 1.5, duomo.y + 1.5], ['Borgo San Donnino', foe.start.x - 5, foe.start.y - 5], ['Duomo', san.x + 1.5, san.y + 1.5]];
     for (const p of G.P) if (p.calm) village(G, p);
   } else {
@@ -36,6 +36,7 @@ export function setup(G) {
     army(G, 1, 9, [['spearman', 8 + hard * 2], ['swordsman', 5 + hard], ['archer', 7 + hard], ['lancer', 4 + hard], ['mountbow', 3], ['ram', 1 + hard]]); foe.ai.next = 240 - hard * 30; foe.ai.wave = 12 + hard * 5;
   }
   const ids = G.blds.filter(b => b.o === 1 && !KEEPOUT.includes(b.t) && b.t !== 'tower' && !b.holy).map(b => b.id);
+  for (const p of G.P) { const w = whoOf(G, p); if (w?.side !== undefined) { handOver(G, p, w.side); p.mus = 0; } } G.ev.length = 0; // some villages have already chosen
   G.goal = { ids, n: ids.length, end: SCENS[k].min ? SCENS[k].min * 600 : 0, hunt: 0 }; for (const p of G.P) p.pop = 0; recount(G);
 }
 // everyone to work: the farms first, then wood, gold and stone
@@ -56,9 +57,16 @@ export function handOver(G, p, to) {
   if (to === p.i) { delete p.liege; delete p.last; p.mad = {}; } else { p.liege = to; p.paid = G.tick; G.ev.push({ e: 'news', k: 'join', o: p.i, to, from }); }
   p.near = 0; recount(G);
 }
+const LEVY = 900; // ticks between levies
+function muster(G, p, b) { // in the battles a village also sends its lord men, never more than six at a time
+  const w = whoOf(G, p).levy; if (!w) return; if (p.mus === undefined || p.mus > G.tick) p.mus = G.tick; if (G.tick - p.mus < LEVY) return; p.mus = G.tick;
+  p.men = (p.men || []).filter(i => G.byId.get(i)?.o === p.liege); if (p.men.length >= 6) return;
+  const s = p.start; for (const [t, n] of w) for (let i = 0; i < n; i++) p.men.push(spawn(G, p.liege, t, s.x + cos(s.front) * 6 + i, s.y + sin(s.front) * 6).id); recount(G); G.ev.push({ e: 'news', k: 'levy', o: p.i, to: p.liege, x: b.x, y: b.y });
+}
 function held(G, p) { // it pays its lord, and falls to foes who stand in it unopposed
   const s = p.start, home = p.ids.map(i => G.byId.get(i)).filter(b => b?.o === p.liege && b.t !== 'farm'); if (!home.length) return;
   if (G.tick - p.paid >= PAY) { p.paid = G.tick; const w = whoOf(G, p).pays, q = G.P[p.liege]; let n = 0; for (const r in w) { q.res[r] += w[r]; n += w[r]; } G.ev.push({ e: 'pay', o: p.liege, x: home[0].x + 1, y: home[0].y + 1, n }); }
+  muster(G, p, home[0]);
   const men = {}; for (const u of G.units) if (isMil(u.t) && (u.gar ? p.ids.includes(u.gar) : hypot(u.x - s.x, u.y - s.y) < 10)) men[u.o] = (men[u.o] || 0) + 1;
   let by = -1; for (const o in men) if (+o !== p.liege && men[o] >= 3 && hostile(G, +o, p.liege) && (by < 0 || men[o] > men[by])) by = +o;
   if (by < 0 || men[p.liege]) { p.near = 0; return; }

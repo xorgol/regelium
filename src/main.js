@@ -53,6 +53,7 @@ function events() {
     else if (e.e === 'fall') { if (me && net && !G.over) { fallen = true; setTimeout(fallenCard, 2200); } Snd.play('fall'); ui.toast(tr('{r} has fallen. {n} is no more.', { r: G.P[e.o].ruler, n: G.P[e.o].name }), me ? 'bad' : 'good'); }
     else if (e.e === 'news' && e.k === 'mad') { if (e.by === G.human) { ui.toast(tr('{n} takes up arms against you', { n: G.P[e.o].name }), 'bad'); Snd.play('march'); } }
     else if (e.e === 'news' && e.k === 'join') { const n = G.P[e.o].name, mine = e.to === G.human, lost = e.from === G.human; ui.toast(mine ? tr('{n} joins you and will pay you tribute', { n }) : lost ? tr('{m} has taken {n} from you', { n, m: G.P[e.to].name }) : tr('{n} now answers to {m}', { n, m: G.P[e.to].name }), mine ? 'good' : lost ? 'bad' : '', [G.P[e.o].start.x, G.P[e.o].start.y]); if (mine) Snd.play('age'); else if (lost) Snd.play('alert'); }
+    else if (e.e === 'news' && e.k === 'levy') { if (e.to === G.human) ui.toast(tr('{n} sends you soldiers', { n: G.P[e.o].name }), 'good', [G.P[e.o].start.x, G.P[e.o].start.y]); }
     else if (e.e === 'news' && e.k === 'ride') { ui.toast(tr('{r} rides out to settle the war', { r: G.P[e.o].ruler }), 'good', G.P[e.o].alive ? ui.seat(e.o) : undefined); Snd.play('march'); }
     else if (e.e === 'news' && e.k === 'losing') { if (e.from === G.human) { ui.toast(tr('{n} is about to fall. Send soldiers!', { n: G.P[e.o].name }), 'bad', [G.P[e.o].start.x, G.P[e.o].start.y]); Snd.play('alert'); } }
     else if (e.e === 'pay') { /* drawn over the village */ }
