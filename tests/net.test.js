@@ -45,3 +45,21 @@ test('a refreshed host or guest returns to the same match', () => {
   const dup = new Guest(r.hooks(1), { name: 'G1' }, a.keep()); a.leave = () => { a.dead = true; }; wire(h, dup, r.net); r.guests[0] = dup; r.run(30); settle(r); assert.match(r.log[1].end, /another window/); assert.equal(checksum(dup.G), checksum(h.G));
 });
 test('a watched match can be saved and picked up', () => { const G = newGame({ civ: 'parma', foes: 1, diff: 'knight', map: 'heath', seed: 4, spectate: true }); for (let i = 0; i < 900; i++) step(G); const L = load(save(G)); assert.equal(L.human, -1); assert.equal(checksum(G), checksum(L)); const t = L.tick; for (let i = 0; i < 600; i++) step(L); assert.equal(L.tick, t + 600); assert.ok(L.P.every(p => p.ai || p.calm)); });
+const seat = (r, name) => { const i = r.log.push({ swaps: 0 }) - 1, k = r.hooks(i); k.watching = w => r.log[i].who = w; const g = new Guest(k, { name, watch: true }); g.online = () => { }; g.log = r.log[i]; g.wire = wire(r.host, g, r.net); r.guests.push(g); return g; };
+test('watchers follow a match from the lobby or midway, and cannot touch it', () => {
+  const r = room(1); r.host.h.watching = w => r.log[0].who = w; const a = seat(r, 'Eva'); r.run(0); for (let i = 0; i < 6; i++) flush(r.net); assert.equal(a.log.lobby.you, -1); assert.deepEqual(r.log[1].lobby.watch, ['Eva']); assert.equal(r.log[0].lobby.players.length, 2);
+  r.host.start(5); r.run(40); assert.equal(a.G.human, -1); assert.equal(r.host.G.P.filter(p => p.hum).length, 2); assert.deepEqual(r.log[0].who, ['Eva']); const b = seat(r, 'Ugo'); r.run(60); assert.deepEqual(r.log[0].who, ['Eva', 'Ugo']); assert.equal(b.G.human, -1);
+  const ids = r.host.G.units.filter(u => !u.o).map(u => u.id), n = r.host.queue.length; assert.equal(b.act({ t: 'stop', ids }), false); b.link.send({ k: 'c', c: { t: 'resign' } }); b.link.send({ k: 'civ', civ: 'rossi' }); r.run(10); assert.equal(r.host.queue.length, n); assert.ok(r.host.G.P.every(p => p.alive));
+  r.guests[0].act({ t: 'train', ids: r.host.G.blds.filter(z => z.t === 'hall' && z.o === 1).map(z => z.id), kind: 'unit', key: 'settler' }); r.run(300); settle(r); for (const g of r.guests) assert.equal(checksum(g.G), checksum(r.host.G)); assert.equal(r.host.drift, undefined);
+  a.lost = () => { }; a.link.close(); const t = r.host.G.tick; r.run(60); assert.ok(r.host.G.tick >= t + 50, 'nobody waits for a watcher'); assert.deepEqual(r.log[1].wait, []); assert.deepEqual(r.log[0].who, ['Ugo']);
+  b.G.P[0].res.food += 50; r.run(60); settle(r); assert.equal(r.host.drift, 1); assert.equal(checksum(b.G), checksum(r.host.G)); const c = new Guest(r.hooks(2), { name: 'Eva' }, a.keep()); wire(r.host, c, r.net); r.guests.push(c); r.run(40); assert.equal(c.G.human, -1); assert.equal(r.host.watchers.length, 2);
+  r.guests[0].act({ t: 'resign' }); r.run(20); settle(r); assert.equal(b.G.over.winner, 0);
+});
+test('watchers never take a place from players, and one friend can watch a host fight the computer', () => {
+  const r = room(1), w = ['A', 'B', 'C'].map(n => seat(r, n)); for (let i = 0; i < 6; i++) flush(r.net); assert.equal(r.host.watchers.length, 2); assert.match(w[2].log.error, /no more room/); r.host.start(1); r.run(5); seat(r, 'D'); seat(r, 'E'); seat(r, 'F'); r.run(10); assert.equal(r.host.watchers.length, 4); assert.ok(r.host.people.length - 1 <= 5);
+  const s = room(0), f = seat(s, 'Eva'); for (let i = 0; i < 6; i++) flush(s.net); assert.equal(s.host.ready, false); s.host.start(2); assert.equal(s.host.phase, 'lobby'); s.host.set('ais', 2); assert.ok(s.host.ready); s.host.start(2); s.run(80); settle(s); assert.equal(s.host.G.P.length, 3); assert.equal(checksum(f.G), checksum(s.host.G));
+});
+test('a watcher who falls silent gives up the place and can come back', () => {
+  const r = room(1), a = seat(r, 'Eva'); for (let i = 0; i < 6; i++) flush(r.net); r.host.start(5); r.run(60); a.lost = () => { }; const pump = a.pump; a.pump = () => { }; r.run(100); assert.equal(r.host.watchers.length, 1); r.run(80); assert.equal(r.host.watchers.length, 0); assert.ok(r.host.G.tick > 200);
+  a.pump = pump; wire(r.host, a, r.net); r.run(200); settle(r); assert.equal(r.host.watchers.length, 1); assert.equal(checksum(a.G), checksum(r.host.G));
+});

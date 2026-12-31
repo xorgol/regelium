@@ -290,4 +290,11 @@ export default {
   "Este arrives in {t}": "Este al riva tra {t}",
   "Beat the army of Este": "Bat l'esèrcit d'Este",
   "Strongholds razed: {a} of {n}": "Fortèsi sfati: {a} äd {n}",
+  "Watch their match": "Guärda la so partìda",
+  "You will watch. The host starts the match.": "At guardarè la partìda. La fa partìr chi òspita.",
+  "watching": "al guärda",
+  "{x} is watching and sees the whole map": "{x} al guärda e al véda tutta la mapa",
+  "You are watching. The match goes on without you.": "T' ät dré guardär. La partìda la va avanti anca sénsa 'd ti.",
+  "Watching: {x}": "A guärdon: {x}",
+  "There is no more room to watch.": "A n' gh'é pu pòst par guardär.",
 };

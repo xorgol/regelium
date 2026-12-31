@@ -285,4 +285,11 @@ export default {
   "Este arrives in {t}": "Este arriva fra {t}",
   "Beat the army of Este": "Batti l'esercito di Este",
   "Strongholds razed: {a} of {n}": "Roccaforti distrutte: {a} di {n}",
+  "Watch their match": "Guarda la loro partita",
+  "You will watch. The host starts the match.": "Guarderai la partita. La avvia chi ospita.",
+  "watching": "spettatore",
+  "{x} is watching and sees the whole map": "{x} sta guardando e vede tutta la mappa",
+  "You are watching. The match goes on without you.": "Stai guardando. La partita continua anche senza di te.",
+  "Watching: {x}": "Spettatori: {x}",
+  "There is no more room to watch.": "Non c'è più posto per guardare.",
 };

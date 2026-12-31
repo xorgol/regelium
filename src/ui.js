@@ -21,7 +21,7 @@ export class UI {
   labels() {
     $('#menuBtn').setAttribute('aria-label', tr('Pause and menu'));
     $('#res').innerHTML = RES.map(r => `<span title="${RES_NAME[r]}">${I[r]}<b data-res="${r}"></b></span>`).join('') + `<span id="pop" title="${tr('Population')}">${I.pop}<b></b></span><span class="age"></span>`;
-    if (this.G?.human < 0) { $('#quick').innerHTML = `<button data-q="film" aria-label="${tr('Follow the action')}">${I.film}</button><button data-q="speed" class="spd" aria-label="${tr('Speed')}"></button>` + this.G.P.filter(p => !p.calm).map(p => `<button data-q="p${p.i}" aria-label="${p.name}"><img alt="" src="${arms(p.civ)}"></button>`).join(''); return; }
+    if (this.G?.human < 0) { $('#quick').innerHTML = `<button data-q="film" aria-label="${tr('Follow the action')}">${I.film}</button>${this.hooks.online() ? '' : `<button data-q="speed" class="spd" aria-label="${tr('Speed')}"></button>`}` + this.G.P.filter(p => !p.calm).map(p => `<button data-q="p${p.i}" aria-label="${p.name}"><img alt="" src="${arms(p.civ)}"></button>`).join(''); return; }
     $('#quick').innerHTML = `<button data-q="sov" aria-label="${tr('Go to your lord')}">${I.crown}</button><button data-q="idle" aria-label="${tr('Next idle settler')}">${I.idle}<b hidden></b></button><button data-q="army" aria-label="${tr('Select all troops')}">${I.army}</button><button data-q="lasso" aria-label="${tr('Drag a box to select')}">${I.lasso}</button>`;
   }
   attach(G) { this.G = G; this.eye = 0; this.film = G.human < 0; this.glide = null; this.cut = 0; this.speed = 1; this.goalKey = ''; this.labels(); this.sel.clear(); this.place = this.mode = this.box = this.rally = null; this.sig = ''; this.vel = [0, 0]; $('#bar').hidden = true; $('#toasts').innerHTML = ''; this.coachInit(); this.refresh(true); }
@@ -172,8 +172,8 @@ export class UI {
   }
   watchBar() {
     const G = this.G, p = this.me, q = $('#quick'), men = G.units.filter(u => u.o === p.i), n = men.filter(u => isMil(u.t)).length, v = G.P.filter(z => z.liege === p.i).length, go = G.goal, ge = $('#goal'); ge.hidden = !!G.over;
-    const s = go?.end ? Math.max(0, Math.ceil((go.end - G.tick) / 10)) : 0, t = `<b>${p.name}</b>${p.alive ? [tr('Troops: {n}', { n }), tr('Settlers: {n}', { n: men.filter(u => u.t === 'settler').length }), ...(v ? [tr('Villages: {n}', { n: v })] : []), ...(go ? [tr('Razed: {a} of {n}', { a: razed(G), n: go.n })] : []), ...(s ? [tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` })] : [])].join('<br>') : tr('Fallen')}`;
-    if (t !== this.goalKey) { this.goalKey = t; ge.innerHTML = t; } q.querySelector('[data-q=film]').classList.toggle('on', this.film); q.querySelector('.spd').textContent = `${this.speed}×`;
+    const s = go?.end ? Math.max(0, Math.ceil((go.end - G.tick) / 10)) : 0, t = `<b>${p.name}</b>${p.alive ? [tr('Troops: {n}', { n }), tr('Settlers: {n}', { n: men.filter(u => u.t === 'settler').length }), ...(v ? [tr('Villages: {n}', { n: v })] : []), ...(go && SCENS[G.opts.scen].war ? warHud(G, tr) : go ? [tr('Razed: {a} of {n}', { a: razed(G), n: go.n })] : []), ...(s && !SCENS[G.opts.scen].war ? [tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` })] : [])].join('<br>') : tr('Fallen')}`;
+    if (t !== this.goalKey) { this.goalKey = t; ge.innerHTML = t; } q.querySelector('[data-q=film]').classList.toggle('on', this.film); const sp = q.querySelector('.spd'); if (sp) sp.textContent = `${this.speed}×`;
     for (const z of G.P) { const b = q.querySelector(`[data-q=p${z.i}]`); if (b) { b.classList.toggle('off', !z.alive); b.classList.toggle('on', z.i === this.eye); } }
   }
   status(e, m) {
