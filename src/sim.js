@@ -4,16 +4,16 @@ import { TICK, RES, POP_MAX, AGES, UNITS, BLDS, TECHS, DECREES, DECREE_CD, CIVS,
 import { Pather, rectDist } from './path.js';
 import { makeMap, rng, WATER, barred } from './map.js';
 import { stepAI, initAI } from './ai.js';
-import { setup, stepScen } from './scen.js';
+import { setup, stepScen, stepVillage } from './scen.js';
 import { stock, stepWild, hurtWild } from './wild.js';
 
 export const SIZE = { 2: 72, 3: 86, 4: 98 };
 const HC = 3; // spatial hash cell
 
 // ---------- setup ----------
-export function nameOf(G, p) { const w = SCENS[G.opts.scen]?.who[p.i], c = CIVS[p.civ]; p.name = (w || c).name + (p.nick ? ` (${p.nick})` : ''); p.ruler = w ? w.lead : c.ruler; }
+export function nameOf(G, p) { const w = SCENS[G.opts.scen]?.who[p.i], c = CIVS[p.civ]; p.name = (w || c).name + (p.nick ? ` (${p.nick})` : ''); p.ruler = w?.lead || c.ruler; if (w && w.col !== undefined) p.col = w.col; }
 export function newGame(o) {
-  if (SCENS[o.scen]) o = { ...o, civ: 'parma', foes: 1, map: o.scen }; else if (o.scen) o = { ...o, scen: '' };
+  if (SCENS[o.scen]) o = { ...o, civ: 'parma', foes: SCENS[o.scen].who.length - 1, map: o.scen }; else if (o.scen) o = { ...o, scen: '' };
   const civs = Object.keys(CIVS), humans = o.humans || (o.spectate ? [] : [{ civ: o.civ }]), players = Math.max(1, humans.length) + o.foes;
   const G = { v: 1, opts: o, rs: o.seed | 0, n: MAPS[o.map].n || SIZE[players], tick: 0, P: [], units: [], blds: [], proj: [], nid: 1, ev: [], human: o.spectate ? -1 : 0, over: null };
   const taken = humans.length ? humans.map(h => h.civ) : [o.civ], rest = civs.filter(c => !taken.includes(c)), pick = i => taken[i] || (o.scen ? 'pallavicino' : rest.splice((rng(G) * rest.length) | 0, 1)[0]);
@@ -29,7 +29,7 @@ export function newGame(o) {
   }
   init(G);
   for (const p of G.P) {
-    const s = p.start, f = s.front;
+    const s = p.start, f = s.front; if (SCENS[o.scen]?.who[p.i].calm) { p.calm = true; p.ai = null; continue; }
     addBld(G, p.i, 'hall', s.x - 2, s.y - 2, true);
     let kx = Math.round(s.x + cos(f) * 6.5) - 2, ky = Math.round(s.y + sin(f) * 6.5) - 2;
     if (o.scen !== 'siege' || !p.i) { clearRect(G, kx - 1, ky - 1, 6); addBld(G, p.i, 'keep', kx, ky, true); } // Vittoria was a timber town
@@ -125,6 +125,8 @@ export function calcStats(G, p) {
   p.carry = 10 + 4 * has('carts');
   if (old) for (const e of [...G.units, ...G.blds]) if (e.o === p.i) { const d = p.st[e.t].hp - old[e.t].hp; if (d > 0) e.hp += d; }
 }
+// independent villages keep the peace with everyone until somebody strikes them
+export function hostile(G, a, b) { if (a === b) return false; const p = G.P[a], q = G.P[b]; return !p || !q || !(p.calm || q.calm) || !!(p.mad?.[b] || q.mad?.[a]); }
 const hidden = e => e.k === 'u' && !!e.gar; // buildings keep a garrison list in .gar
 export const stat = (G, e) => G.P[e.o].st[e.t];
 
@@ -370,6 +372,7 @@ export function hurt(G, src, t, mul = 1) { // src: {o, atk, type, bonus, id}
   for (const k in src.bonus || {}) if (s.tags.includes(k)) d += src.bonus[k];
   t.hp -= Math.max(1, d) * mul; const p = G.P[t.o], [x, y] = center(t);
   if (src.o !== t.o) {
+    if (p.calm && src.o >= 0 && !p.mad?.[src.o]) { (p.mad ||= {})[src.o] = 1; G.ev.push({ e: 'news', k: 'mad', o: t.o, by: src.o }); }
     const far = hypot(p.ax - x, p.ay - y) > 14;
     if (G.tick - p.alert > 150 || (far && G.tick - p.alert > 40)) G.ev.push({ e: 'alert', o: t.o, x, y, t: t.t });
     p.alert = G.tick; p.ax = x; p.ay = y; t.hurt = G.tick;
@@ -390,8 +393,8 @@ function stepProj(G) {
     p.t += TICK; if (p.t < p.dur) return true;
     if (p.aoe) {
       G.ev.push({ e: 'boom', x: p.tx, y: p.ty }); const hit = [];
-      forNear(G, p.tx, p.ty, p.aoe, u => { if (u.o !== p.src.o) hit.push(u); });
-      for (const b of G.blds) if (b.o !== p.src.o && rectDist(p.tx, p.ty, rectOf(b)) < .4) hit.push(b);
+      forNear(G, p.tx, p.ty, p.aoe, u => { if (hostile(G, u.o, p.src.o)) hit.push(u); });
+      for (const b of G.blds) if (hostile(G, b.o, p.src.o) && rectDist(p.tx, p.ty, rectOf(b)) < .4) hit.push(b);
       hit.forEach(h => hurt(G, p.src, h, p.mul));
     } else { const t = G.byId.get(p.id); if (t && !hidden(t) && rectDist(p.tx, p.ty, rectOf(t)) < .85) hurt(G, p.src, t, p.mul); }
     return false;
@@ -400,13 +403,13 @@ function stepProj(G) {
 export function findFoe(G, u, r, blds) {
   const s = UNITS[u.t]; let best = null, bs = 1e9;
   if (!s.bldOnly) forNear(G, u.x, u.y, r, v => {
-    if (v.o === u.o) return; const d = hypot(v.x - u.x, v.y - u.y); if (s.minr && d < s.minr) return;
+    if (!hostile(G, v.o, u.o)) return; const d = hypot(v.x - u.x, v.y - u.y); if (s.minr && d < s.minr) return;
     let c = d + (v.t === 'settler' ? 2.5 : 0); if (v.t === 'sovereign') c -= 2; if (s.bonus) for (const t of UNITS[v.t].tags) if (s.bonus[t]) c -= 1;
     if (c < bs) { bs = c; best = v; }
   });
   if (!best && !s.bldOnly) for (const w of G.wild) if (w.t === 'wolf' || w.foe) { const d = hypot(w.x - u.x, w.y - u.y); if (d < Math.min(r, 5) && d < bs && !(s.minr && d < s.minr)) { bs = d; best = w; } }
   if (!best && (blds || s.bldOnly || s.minr)) for (const b of G.blds) {
-    if (b.o === u.o || b.t === 'wall' || b.holy) continue; const d = rectDist(u.x, u.y, rectOf(b)); if (d > r) continue;
+    if (!hostile(G, b.o, u.o) || b.t === 'wall' || b.holy) continue; const d = rectDist(u.x, u.y, rectOf(b)); if (d > r) continue;
     const c = d + (BLDS[b.t].atk ? 0 : 1.5) + (b.t === 'farm' ? 4 : 0); if (c < bs) { bs = c; best = b; }
   }
   return best;
@@ -426,7 +429,7 @@ function stepAttack(G, u) {
   if (u.stance && d > reach + .1 && o.auto) return setOrder(u, null);
   const m = moveTo(G, u, rect, reach);
   if (m < 0) {
-    let b = null, bd = 5; for (const z of G.blds) if (z.o !== u.o && z.id !== o.id && !z.holy && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } }
+    let b = null, bd = 5; for (const z of G.blds) if (hostile(G, z.o, u.o) && z.id !== o.id && !z.holy && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } }
     return b ? setOrder(u, { ...o, id: b.id }) : setOrder(u, o.am || null);
   }
   if (m === 1) {
@@ -545,7 +548,7 @@ function stepUnit(G, u) {
     case 'amove': {
       if (UNITS[u.t].atk && u.t !== 'settler' && (G.tick + u.id) % 5 === 0) { const f = findFoe(G, u, s.los, true); if (f) { setOrder(u, { k: 'attack', id: f.id, auto: 1, am: { ...o } }); break; } }
       const m = moveTo(G, u, { x0: o.x, y0: o.y, x1: o.x, y1: o.y }, .4);
-      if (m < 0 && UNITS[u.t].atk) { let b = null, bd = 6; for (const z of G.blds) if (z.o !== u.o && !z.holy && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } } setOrder(u, b ? { k: 'attack', id: b.id, auto: 1, am: { ...o } } : null); }
+      if (m < 0 && UNITS[u.t].atk) { let b = null, bd = 6; for (const z of G.blds) if (hostile(G, z.o, u.o) && !z.holy && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } } setOrder(u, b ? { k: 'attack', id: b.id, auto: 1, am: { ...o } } : null); }
       else if (m) setOrder(u, null); break;
     }
     case 'attack': stepAttack(G, u); break;
@@ -571,7 +574,7 @@ function stepBld(G, b) {
   if (b.cool > 0) b.cool -= TICK;
   if (s.atk && b.cool <= 0 && (G.tick + b.id) % 3 === 0) {
     let t = null, bd = 1e9; const cx = b.x + b.s / 2, cy = b.y + b.s / 2, r = s.rng + b.s / 2;
-    forNear(G, cx, cy, r, u => { if (u.o === b.o) return; const d = hypot(u.x - cx, u.y - cy) + (UNITS[u.t].tags.includes('siege') ? 20 : 0) - (u.t === 'sovereign' ? 3 : 0); if (d < bd) { bd = d; t = u; } });
+    forNear(G, cx, cy, r, u => { if (!hostile(G, u.o, b.o)) return; const d = hypot(u.x - cx, u.y - cy) + (UNITS[u.t].tags.includes('siege') ? 20 : 0) - (u.t === 'sovereign' ? 3 : 0); if (d < bd) { bd = d; t = u; } });
     if (t) {
       b.cool = 2; let k = s.arrows; for (const id of b.gar) { const u = G.byId.get(id); k += UNITS[u.t].type === 'p' ? 1 : u.t === 'settler' ? .5 : 0; }
       for (let i = 0; i < Math.min(s.maxA, k | 0); i++) fire(G, b, s, t, 1, 1.6 + (i % 3) * .3); G.ev.push({ e: 'shoot', x: cx, y: cy });
@@ -676,6 +679,7 @@ export function step(G) {
   for (let i = 0; i < k; i++) { const u = us[(i + off) % k]; if (G.byId.has(u.id)) stepUnit(G, u); }
   separate(G); for (const b of G.blds.slice()) if (G.byId.has(b.id)) stepBld(G, b); stepProj(G);
   for (const p of G.P) if (p.ai && p.alive && (G.tick + p.i * 3) % 10 === 0) stepAI(G, p);
+  for (const p of G.P) if (p.calm && (G.tick + p.i * 3) % 10 === 0) stepVillage(G, p);
   stepWild(G); if (G.opts.scen && G.tick % 10 === 0) stepScen(G);
   if (G.tick % 3 === 0) updateVis(G);
 }

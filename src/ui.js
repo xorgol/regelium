@@ -47,7 +47,9 @@ export class UI {
     const G = this.G, us = this.myUnits(); if (!us.length) return false; const ids = us.map(u => u.id), S = us.filter(u => u.t === 'settler'), sid = S.map(u => u.id), e = this.pick(sx, sy, touch, true), [x, y] = this.v.toWorld(sx, sy);
     const mark = (c, a = x, b = y) => { this.v.add({ e: 'mark', x: a, y: b, c }); play('go'); };
     if (this.mode === 'amove' && !(e && e.o !== G.human)) { this.mode = null; this.act({ t: 'amove', ids, x, y }); mark('#ff8d70'); this.refresh(true); return true; } this.mode = null;
-    if (e && e.o !== G.human) { this.act({ t: 'attack', ids, id: e.id }); mark('#ff5a3c', ...Sim.center(e)); return true; }
+    if (e && e.o !== G.human) {
+      if (!Sim.hostile(G, e.o, G.human)) { const now = performance.now(); if (!(this.ask?.o === e.o && now - this.ask.t < 5000)) { this.ask = { o: e.o, t: now }; this.toast(tr('{n} is at peace with you. Tap again to attack.', { n: G.P[e.o].name })); return true; } this.ask = null; }
+      this.act({ t: 'attack', ids, id: e.id }); mark('#ff5a3c', ...Sim.center(e)); return true; }
     const w = !e && this.wildAt(sx, sy, touch); if (w) { this.act({ t: 'attack', ids, id: w.id }); mark('#ff5a3c', w.x, w.y); return true; }
     if (e && e.k === 'b') {
       const m = Sim.stat(G, e).hp, c = Sim.center(e);

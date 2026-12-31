@@ -96,6 +96,11 @@ export const COLORS = [
   { base: '#c93a22', dark: '#852112', light: '#ec7a5c' },
   { base: '#e2a21c', dark: '#96660b', light: '#f6cc66' },
   { base: '#7b3a96', dark: '#4d2160', light: '#ad74c6' },
+  // villages: green, white, brown, teal
+  { base: '#4f8a3c', dark: '#2f5a22', light: '#86bd6d' },
+  { base: '#ece4d2', dark: '#a89e88', light: '#ffffff' },
+  { base: '#8a5a34', dark: '#573619', light: '#bd8a5e' },
+  { base: '#2f8f8c', dark: '#1b5b5a', light: '#6cc2bd' },
 ];
 
 export const DIFFS = {
@@ -110,9 +115,13 @@ export const MAPS = {
   meres: { name: 'Po Wetlands', forest: 0.68, water: 0.71, desc: 'Oxbow lakes and fords' },
 };
 export const SCENS = {
-  borgo: { name: 'Borgo San Donnino', year: '1269', map: { view: 'borgo', n: 90, name: 'Borgo San Donnino', desc: 'Parma razes the town now called Fidenza' }, who: [{ name: 'Parma', lead: 'The podestà' }, { name: 'Borgo San Donnino', lead: 'The captain of the exiles' }],
+  borgo: { name: 'Borgo San Donnino', year: '1269', map: { view: 'borgo', n: 120, name: 'Borgo San Donnino', desc: 'Parma razes the town now called Fidenza' }, who: [{ name: 'Parma', lead: 'The podestà' }, { name: 'Borgo San Donnino', lead: 'The captain of the exiles' }, // then the villages, which want no part in it
+      { name: 'Fontevivo', calm: 1, col: 5, town: ['chapel', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'farm'], guard: [['spearman', 2]] }, // Cistercian abbey, 1142
+      { name: 'Torre di Sinibaldo', calm: 1, col: 6, town: ['keep', 'mill', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 4], ['archer', 4]] }, // Castelguelfo since 1407
+      { name: 'Soragna', calm: 1, col: 4, town: ['tower', 'barracks', 'mill', 'house', 'house', 'house', 'house', 'farm', 'farm', 'tower'], guard: [['swordsman', 3], ['archer', 3]] },
+      { name: 'Collecchio', calm: 1, col: 7, town: ['chapel', 'tower', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 2]] }],
     desc: 'Parma razes the town now called Fidenza',
-    brief: "Borgo San Donnino, today's Fidenza, shelters Parma's exiles. In 1268 Parma and its allies besieged it and had to withdraw. A year later they came back.", goal: 'Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose.',
+    brief: "Borgo San Donnino, today's Fidenza, shelters Parma's exiles. In 1268 Parma and its allies besieged it and had to withdraw. A year later they came back.", goal: 'Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose. The villages along the way are at peace with you.',
     razed: 'The town is levelled and its people are sent to live along the road to Parma. The cathedral still stands today.', lost: 'The podestà is dead and the army goes home. Borgo San Donnino stands.' },
   siege: { name: 'Siege of Parma', year: '1247–48', min: 20, map: { view: 'siege', n: 84, name: 'Siege of Parma', desc: 'Hold the city against Emperor Frederick II' }, who: [{ name: 'Parma', lead: 'Gregorio da Montelongo' }, { name: 'The Empire', lead: 'Frederick II' }],
     desc: 'Hold the city against Emperor Frederick II',

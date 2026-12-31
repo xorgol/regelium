@@ -2,7 +2,7 @@ import { atan2, cos, hypot, sin } from './dmath.js';
 // Computer opponents. They play through the same commands as the player and pay
 // the same prices. They do know where rival keeps stand, as they never scout.
 import { DIFFS, BLDS, UNITS, TECHS, AGES, CIVS, RES, isMil } from './data.js';
-import { command, setOrder, train, trainBlock, place, spotNear, canPay, countB, findRes, freeFarm, farmerOf, nearestDrop, sovereignOf, ageReady, decree, decreeBlock, swap, rectOf, forNear } from './sim.js';
+import { command, setOrder, train, trainBlock, place, spotNear, canPay, countB, findRes, freeFarm, farmerOf, nearestDrop, sovereignOf, ageReady, decree, decreeBlock, swap, rectOf, forNear, hostile } from './sim.js';
 import { rectDist } from './path.js';
 import { rng } from './map.js';
 
@@ -88,8 +88,8 @@ export function stepAI(G, p) {
   }
 
   // --- war
-  const foes = G.P.filter(q => q.alive && q.i !== p.i); if (!foes.length) return;
-  const intr = []; for (const b of [home, keep]) if (b) forNear(G, b.x + 2, b.y + 2, 13, u => { if (u.o !== p.i) intr.push(u); });
+  const foes = G.P.filter(q => q.alive && hostile(G, q.i, p.i)); if (!foes.length) return;
+  const intr = []; for (const b of [home, keep]) if (b) forNear(G, b.x + 2, b.y + 2, 13, u => { if (hostile(G, u.o, p.i)) intr.push(u); });
   const hit = G.tick - p.alert < 40 && hypot(p.ax - hx, p.ay - hy) < 20;
   const fighters = army.filter(u => !u.gar && !UNITS[u.t].bldOnly);
   if ((intr.length > 1 || hit) && A.mode !== 'war') { const x = intr[0]?.x ?? p.ax, y = intr[0]?.y ?? p.ay; const free = fighters.filter(u => !u.order || u.order.k === 'move'); if (free.length) command(G, free.map(u => u.id), { k: 'amove', x, y }); }

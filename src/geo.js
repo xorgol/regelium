@@ -34,8 +34,8 @@ export const VIEWS = {
     marks: Object.keys(P).filter(k => k !== 'Fontevivo').map(k => [k, ...P[k]]), rivers: [['Po', 45.01, 10.17], ['Taro', 44.77, 10.17], ['Ceno', 44.675, 9.92], ['Enza', 44.62, 10.40], ['Taro', 44.50, 9.80]],
   },
   borgo: { // Parma to Fidenza, along the Via Emilia
-    at: [44.835, 10.19], R: 22, roads: [EMILIA, [P.Fidenza, [44.78, 10.06]], [P.Parma, P.Torrechiara], [P.Fidenza, P.Busseto], [P.Parma, P.Colorno]], wide: 2, bend: 5, trees: .7, from: [44.80, 10.352], to: [44.872, 10.035],
-    marks: [['Parma', 44.80, 10.352], ['Fontevivo', 44.86, 10.18], ['Castelguelfo', 44.823, 10.20], ['Via Emilia', 44.813, 10.27]], rivers: [['Taro', 44.85, 10.235], ['Stirone', 44.895, 10.085], ['Taro', 44.77, 10.175]],
+    at: [44.835, 10.205], R: 25, roads: [EMILIA, [P.Fidenza, [44.78, 10.06]], [P.Parma, P.Torrechiara], [P.Fidenza, P.Busseto], [P.Parma, P.Colorno], [P.Fidenza, [44.93, 10.12], P['San Secondo']], [[44.823, 10.19], P.Fontevivo, [44.93, 10.12]], [P.Parma, [44.75, 10.215], P.Fornovo]], wide: 2, bend: 5, trees: .7, from: [44.80, 10.352], to: [44.872, 10.035], villages: [P.Fontevivo, [44.823, 10.19], [44.93, 10.12], [44.75, 10.215]],
+    marks: [['Via Emilia', 44.813, 10.27]], rivers: [['Taro', 44.85, 10.235], ['Stirone', 44.895, 10.085], ['Taro', 44.77, 10.175]],
   },
   siege: { // Parma on the east bank of its torrent, Vittoria out to the west
     at: [44.80, 10.31], R: 3.6, roads: [[[44.80, 10.337], [44.80, 10.32], [44.792, 10.295]], [[44.80, 10.337], [44.806, 10.315], [44.818, 10.28]], [[44.80, 10.337], [44.79, 10.36]], [[44.792, 10.295], [44.81, 10.29]]], wide: 2.3, bend: 5, trees: .68, from: [44.80, 10.337], to: [44.792, 10.295],

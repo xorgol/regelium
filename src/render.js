@@ -12,7 +12,7 @@ const FLAT = ['#aebb7c', '#bcc07a', '#c0a673', '#7fa9b3', '#d9c795', '#8f8a78'];
 export class View {
   constructor(cv, mini) { this.cv = cv; this.g = cv.getContext('2d', { alpha: false }); this.mini = mini; this.mg = mini.getContext('2d'); this.cam = { x: 0, y: 0, z: 1 }; this.fx = []; this.stumps = []; this.pings = []; this.resize(); }
   attach(G) {
-    this.G = G; const n = G.n, v = VIEWS[MAPS[G.opts.map]?.view], at = v && toGrid(v, n); this.names = v ? [...v.marks.map(([k, ...q]) => [k, ...at(q), 0]), ...v.rivers.map(([k, ...q]) => [k, ...at(q), 1]), ...(G.marks || []).map(m => [...m, 0])] : []; this.chunks = new Map(); this.fx = []; this.stumps = []; this.pings = [];
+    this.G = G; const n = G.n, v = VIEWS[MAPS[G.opts.map]?.view], at = v && toGrid(v, n); this.names = v && n !== MAPS[G.opts.map].n ? [] : v ? [...v.marks.map(([k, ...q]) => [k, ...at(q), 0]), ...v.rivers.map(([k, ...q]) => [k, ...at(q), 1]), ...(G.marks || []).map(m => [...m, 0])] : []; this.chunks = new Map(); this.fx = []; this.stumps = []; this.pings = [];
     const mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
     this.fog = mk(); this.fg = this.fog.getContext('2d'); this.fd = this.fg.createImageData(n, n); this.fv = new Float32Array(n * n).fill(1);
     for (let i = 0; i < n * n; i++) if (G.human < 0 || G.over) this.fv[i] = 0;

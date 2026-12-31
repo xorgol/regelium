@@ -1,16 +1,16 @@
 // The two historical battles: who starts with what, and how each one is decided.
 import { SCENS, BLDS, DIFFS, RES } from './data.js';
 import { cos, sin, hypot } from './dmath.js';
-import { addBld, spawn, spotNear, calcStats, recount, clearRect, ungarrison } from './sim.js';
+import { addBld, spawn, spotNear, calcStats, recount, clearRect, ungarrison, command, freeFarm, setOrder, findRes, forNear, hostile } from './sim.js';
 
 const TOWN = ['house', 'house', 'house', 'house', 'house', 'barracks', 'stable', 'range', 'smithy', 'mill'];
 const KEEPOUT = ['wall', 'gate', 'farm'];
-function ring(G, o, s, r) { // a square wall, two gate tiles in the middle of each side
+function ring(G, o, s, r, every = 99) { // a square wall, two gate tiles in the middle of each side
   const at = (x, y, t) => { if (x < 1 || y < 1 || x >= G.n - 1 || y >= G.n - 1 || G.occ[y * G.n + x]) return; clearRect(G, x, y, 1); addBld(G, o, t, x, y, true); };
-  for (let k = -r; k <= r; k++) { const t = k === 0 || k === 1 ? 'gate' : Math.abs(k) === r ? 'tower' : 'wall'; at(s.x + k, s.y - r, t); at(s.x + k, s.y + r, t); if (Math.abs(k) < r) { at(s.x - r, s.y + k, t); at(s.x + r, s.y + k, t); } }
+  for (let k = -r; k <= r; k++) { const t = k === 0 || k === 1 ? 'gate' : Math.abs(k) === r || (k && k % every === 0) ? 'tower' : 'wall'; at(s.x + k, s.y - r, t); at(s.x + k, s.y + r, t); if (Math.abs(k) < r) { at(s.x - r, s.y + k, t); at(s.x + r, s.y + k, t); } }
 }
-function town(G, o, list, r = 10) {
-  const s = G.P[o].start, out = []; for (const t of list) { const q = spotNear(G, t, s.x, s.y, 4, r - BLDS[t].s / 2 - .5, 0, -9) || spotNear(G, t, s.x, s.y, 4, r + 7, 1, -9); if (q) out.push(addBld(G, o, t, q[0], q[1], true)); } return out;
+function town(G, o, list, r = 10, gap = 0) {
+  const s = G.P[o].start, out = []; for (const t of list) { const q = spotNear(G, t, s.x, s.y, G.P[o].calm ? 0 : 4, r - BLDS[t].s / 2 - .5, gap, -9) || spotNear(G, t, s.x, s.y, 4, r + 7, 1, -9); if (q) out.push(addBld(G, o, t, q[0], q[1], true)); } return out;
 }
 function army(G, o, a, list) { // drawn up towards the enemy, outside any wall when a is large
   const s = G.P[o].start; let k = 0; for (const [t, n] of list) for (let i = 0; i < n; i++, k++) spawn(G, o, t, s.x + cos(s.front) * a + cos(s.front + 1.571) * (k % 8 - 3.5), s.y + sin(s.front) * a + sin(s.front + 1.571) * (k % 8 - 3.5));
@@ -19,10 +19,15 @@ export function setup(G) {
   const k = G.opts.scen, [us, foe] = G.P, hard = Object.keys(DIFFS).indexOf(G.opts.diff);
   for (const p of G.P) { p.age = 1; calcStats(G, p); }
   if (k === 'borgo') {
-    Object.assign(us.res, { food: 700, wood: 700, gold: 450, stone: 250 });
-    town(G, 0, ['barracks', 'range', 'workshop', 'house', 'house', 'house', 'house', 'mill']); army(G, 0, 13, [['spearman', 8], ['swordsman', 8], ['archer', 8], ['outrider', 3], ['ram', 2]]);
-    const duomo = town(G, 1, ['chapel'])[0]; duomo.holy = 1; town(G, 1, TOWN); ring(G, 1, foe.start, 12);
-    army(G, 1, 7, [['spearman', 4 + hard * 2], ['archer', 4 + hard * 2]]); foe.ai.next = 420 - hard * 60; G.marks = [['Borgo San Donnino', foe.start.x - 5, foe.start.y - 5], ['Duomo', duomo.x + 1.5, duomo.y + 1.5]];
+    us.age = 2; calcStats(G, us); Object.assign(us.res, { food: 1200, wood: 1000, gold: 800, stone: 600 }); // Parma is a full city at work
+    for (let y = -14; y < 15; y++) for (let x = -14; x < 15; x++) { const t = (us.start.y + y) * G.n + us.start.x + x; if (G.res[t] === 1 && (x * 7 + y * 13) % 6) G.res[t] = G.amt[t] = 0; } // gardens, not a forest
+    const duomo = town(G, 0, ['chapel', 'market', 'barracks', 'smithy', 'range', 'stable', 'workshop', 'barracks', 'mill', ...Array(20).fill('house'), ...Array(7).fill('farm')], 15, 1)[0]; ring(G, 0, us.start, 15);
+    for (let i = 0; i < 14; i++) spawn(G, 0, 'settler', us.start.x + cos(i * .45) * 5, us.start.y + sin(i * .45) * 5); busy(G, 0);
+    army(G, 0, 18, [['spearman', 10], ['swordsman', 10], ['archer', 10], ['lancer', 5], ['mender', 1], ['ram', 3], ['slinger', 1]]);
+    const san = town(G, 1, ['chapel'])[0]; san.holy = 1; town(G, 1, TOWN); ring(G, 1, foe.start, 12, 6); Object.assign(foe.res, { food: 500 + hard * 150, wood: 500 + hard * 100, gold: 250 + hard * 150, stone: 250 });
+    army(G, 1, 7, [['spearman', 8 + hard * 2], ['swordsman', 3 + hard], ['archer', 7 + hard * 2], ['lancer', 1 + hard]]); foe.ai.next = 420 - hard * 60;
+    G.marks = [['Parma', us.start.x - 6, us.start.y - 6], ['Duomo', duomo.x + 1.5, duomo.y + 1.5], ['Borgo San Donnino', foe.start.x - 5, foe.start.y - 5], ['Duomo', san.x + 1.5, san.y + 1.5]];
+    for (const p of G.P) if (p.calm) village(G, p);
   } else {
     Object.assign(us.res, { food: 700, wood: 600, gold: 400, stone: 500 });
     town(G, 0, ['barracks', 'range', 'stable', 'chapel', 'smithy', 'house', 'house', 'house', 'house', 'house']); ring(G, 0, us.start, 12);
@@ -32,6 +37,20 @@ export function setup(G) {
   }
   const ids = G.blds.filter(b => b.o === 1 && !KEEPOUT.includes(b.t) && b.t !== 'tower' && !b.holy).map(b => b.id);
   G.goal = { ids, n: ids.length, end: SCENS[k].min ? SCENS[k].min * 600 : 0, hunt: 0 }; for (const p of G.P) p.pop = 0; recount(G);
+}
+// everyone to work: the farms first, then wood, gold and stone
+function busy(G, o) {
+  const s = G.P[o].start, r = ['wood', 'wood', 'gold', 'wood', 'stone', 'gold']; let k = 0;
+  for (const u of G.units) if (u.o === o && u.t === 'settler') { const f = freeFarm(G, o, s.x, s.y, 20); if (f) { f.wkr = u.id; setOrder(u, { k: 'farm', id: f.id }); continue; } const q = r[k++ % r.length], t = findRes({ ...G, exps: {} }, u, q, s.x, s.y, 20); if (t >= 0) { G.wk.set(t, (G.wk.get(t) || 0) + 1); setOrder(u, { k: 'gather', r: q, tile: t }); } }
+}
+function village(G, p) {
+  const w = SCENS.borgo.who[p.i], s = p.start, f = s.front; Object.assign(p.res, { food: 100, wood: 100, gold: 50, stone: 50 }); town(G, p.i, w.town, 8, 1);
+  for (let i = 0; i < 6; i++) spawn(G, p.i, 'settler', s.x + cos(i) * 4, s.y + sin(i) * 4); for (const [t, n] of w.guard) for (let i = 0; i < n; i++) spawn(G, p.i, t, s.x + cos(f) * 6 + i * .8, s.y + sin(f) * 6); G.marks.push([w.name, s.x - 1, s.y - 1]);
+}
+export function stepVillage(G, p) { // tend the fields, and defend them if someone breaks the peace
+  const s = p.start, foes = []; if (p.mad) forNear(G, s.x, s.y, 13, u => { if (hostile(G, u.o, p.i)) foes.push(u); });
+  const men = []; for (const u of G.units) { if (u.o !== p.i || u.order || u.gar) continue; if (u.t === 'settler') { const f = freeFarm(G, p.i, s.x, s.y, 14); if (f) { f.wkr = u.id; setOrder(u, { k: 'farm', id: f.id }); } } else if (foes.length || hypot(u.x - s.x, u.y - s.y) > 9) men.push(u.id); }
+  if (men.length) command(G, men, foes.length ? { k: 'amove', x: foes[0].x, y: foes[0].y } : { k: 'move', x: s.x + cos(s.front) * 6, y: s.y + sin(s.front) * 6 });
 }
 export const razed = G => G.goal.n - G.goal.ids.filter(i => G.byId.has(i)).length;
 const win = (G, why) => { G.over = { by: 0, winner: 0, won: G.human === 0, why }; };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, step, save, load, checksum, kill, sovereignOf, findRes, apply, addBld, setOrder } from '../src/sim.js';
+import { newGame, step, save, load, checksum, kill, sovereignOf, findRes, apply, addBld, setOrder, spawn } from '../src/sim.js';
 import { MAPS } from '../src/data.js';
 import { PEAK, WATER } from '../src/map.js';
 const mk = (scen, o = {}) => newGame({ scen, civ: 'landi', foes: 3, map: 'heath', diff: 'knight', seed: 3, ...o });
@@ -31,4 +31,11 @@ test('a building site sealed off by trees does not trap settlers in an endless s
   for (let j = -2; j < 5; j++) for (let i = -2; i < 5; i++) { const t = (at[1] + j) * n + at[0] + i, edge = i === -2 || j === -2 || i === 4 || j === 4; G.res[t] = edge ? 1 : 0; G.amt[t] = edge ? 999 : 0; G.ter[t] = 0; }
   const b = addBld(G, 0, 'house', at[0], at[1], false); setOrder(u, { k: 'build', id: b.id }); let miss = 0; const find = G.pather.find.bind(G.pather); G.pather.find = (...a) => { const r = find(...a); if (!r.full) miss++; return r; };
   for (let i = 0; i < 900; i++) { step(G); G.ev.length = 0; } assert.ok(!G.byId.has(b.id), 'given up'); assert.ok(miss < 40, 'failed searches: ' + miss);
+});
+test('Borgo: Parma is a working city, and the villages keep the peace until attacked', () => {
+  const G = mk('borgo'), mine = G.blds.filter(b => !b.o && !['wall', 'gate', 'tower'].includes(b.t)); assert.equal(G.P.length, 6); assert.ok(mine.length >= 30, 'city ' + mine.length); assert.ok(mine.filter(b => b.t === 'farm').length >= 5);
+  const home = i => G.blds.filter(b => b.o === i && b.t !== 'farm').length, was = [2, 3, 4, 5].map(home); assert.ok(was.every(n => n >= 5), was.join());
+  const v = G.blds.find(b => b.o === 2 && b.t === 'house'), men = [0, 1, 2, 3, 4, 5].map(i => spawn(G, 0, 'swordsman', v.x + 3 + i * .5, v.y + 3)); for (let i = 0; i < 300; i++) { step(G); G.ev.length = 0; }
+  assert.deepEqual([2, 3, 4, 5].map(home), was); assert.ok(men.every(m => m.hp === G.P[0].st.swordsman.hp)); assert.ok(!G.P[2].mad); assert.ok(G.P[2].gathered > 0, 'fields are worked');
+  apply(G, 0, { t: 'attack', ids: men.map(m => m.id), id: v.id }); for (let i = 0; i < 200; i++) { step(G); G.ev.length = 0; } assert.ok(G.P[2].mad[0]); assert.ok(!G.P[3].mad); assert.ok(men.some(m => m.hp < G.P[0].st.swordsman.hp), 'they fight back');
 });
