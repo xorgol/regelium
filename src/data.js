@@ -111,15 +111,22 @@ export const DIFFS = {
 export const MAPS = {
   greenwood: { name: 'Monte Penna', forest: 0.6, water: 0.0, desc: 'Beech forest of the upper Val Taro' },
   heath: { name: 'The Bassa', forest: 0.76, water: 0.0, desc: 'Open plain towards the Po' },
-  province: { name: 'Province of Parma', view: 'province', n: 120, desc: 'The real land, from the Po to the Apennines. Each power starts near its own seat' },
+  province: { name: 'Province of Parma', view: 'province', n: 120, desc: 'The real land, from the Po to the Apennines. Each power starts near its own seat',
+    villages: [ // same order as their places in geo.js
+      { name: 'Colorno', calm: 1, col: 5, town: ['tower', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 2]], pays: { food: 30, gold: 10 } },
+      { name: 'Torrechiara', calm: 1, col: 6, town: ['keep', 'mill', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 4], ['archer', 3]], pays: { food: 20, gold: 30 } },
+      { name: 'Fornovo', calm: 1, col: 7, town: ['chapel', 'mill', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 2]], pays: { wood: 20, gold: 20 } },
+      { name: 'Borgo Val di Taro', calm: 1, col: 4, town: ['tower', 'barracks', 'lumber', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 3]], pays: { wood: 30, stone: 10 } },
+      { name: 'Salsomaggiore', calm: 1, col: 5, town: ['tower', 'mine', 'mill', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 3]], pays: { gold: 35 } }, // the salt wells
+    ] },
   meres: { name: 'Po Wetlands', forest: 0.68, water: 0.71, desc: 'Oxbow lakes and fords' },
 };
 export const SCENS = {
   borgo: { name: 'Borgo San Donnino', year: '1269', map: { view: 'borgo', n: 120, name: 'Borgo San Donnino', desc: 'Parma razes the town now called Fidenza' }, who: [{ name: 'Parma', lead: 'The podestà' }, { name: 'Borgo San Donnino', lead: 'The captain of the exiles' }, // then the villages, which want no part in it
-      { name: 'Fontevivo', calm: 1, col: 5, town: ['chapel', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'farm'], guard: [['spearman', 2]] }, // Cistercian abbey, 1142
-      { name: 'Torre di Sinibaldo', calm: 1, col: 6, town: ['keep', 'mill', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 4], ['archer', 4]] }, // Castelguelfo since 1407
-      { name: 'Soragna', calm: 1, col: 4, town: ['tower', 'barracks', 'mill', 'house', 'house', 'house', 'house', 'farm', 'farm', 'tower'], guard: [['swordsman', 3], ['archer', 3]] },
-      { name: 'Collecchio', calm: 1, col: 7, town: ['chapel', 'tower', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 2]] }],
+      { name: 'Fontevivo', calm: 1, col: 5, town: ['chapel', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'farm'], guard: [['spearman', 2]], pays: { food: 30 } }, // Cistercian abbey, 1142
+      { name: 'Torre di Sinibaldo', calm: 1, col: 6, town: ['keep', 'mill', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 4], ['archer', 4]], pays: { gold: 40, food: 10 } }, // Castelguelfo since 1407
+      { name: 'Soragna', calm: 1, col: 4, town: ['tower', 'barracks', 'mill', 'house', 'house', 'house', 'house', 'farm', 'farm', 'tower'], guard: [['swordsman', 3], ['archer', 3]], pays: { food: 20, gold: 20 } },
+      { name: 'Collecchio', calm: 1, col: 7, town: ['chapel', 'tower', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 2]], pays: { food: 20, wood: 20 } }],
     desc: 'Parma razes the town now called Fidenza',
     brief: "Borgo San Donnino, today's Fidenza, shelters Parma's exiles. In 1268 Parma and its allies besieged it and had to withdraw. A year later they came back.", goal: 'Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose. The villages along the way are at peace with you.',
     razed: 'The town is levelled and its people are sent to live along the road to Parma. The cathedral still stands today.', lost: 'The podestà is dead and the army goes home. Borgo San Donnino stands.' },

@@ -36,6 +36,9 @@ function events() {
     else if (e.e === 'march') { if (e.to === G.human) { Snd.play('march'); ui.toast(tr('{n} is marching on you', { n: G.P[e.o].name }), 'bad'); } }
     else if (e.e === 'fall') { if (me && net && !G.over) { fallen = true; setTimeout(fallenCard, 2200); } Snd.play('fall'); ui.toast(tr('{r} has fallen. {n} is no more.', { r: G.P[e.o].ruler, n: G.P[e.o].name }), me ? 'bad' : 'good'); }
     else if (e.e === 'news' && e.k === 'mad') { if (e.by === G.human) { ui.toast(tr('{n} takes up arms against you', { n: G.P[e.o].name }), 'bad'); Snd.play('march'); } }
+    else if (e.e === 'news' && e.k === 'join') { const n = G.P[e.o].name, mine = e.to === G.human, lost = e.from === G.human; ui.toast(mine ? tr('{n} joins you and will pay you tribute', { n }) : lost ? tr('{m} has taken {n} from you', { n, m: G.P[e.to].name }) : tr('{n} now answers to {m}', { n, m: G.P[e.to].name }), mine ? 'good' : lost ? 'bad' : '', [G.P[e.o].start.x, G.P[e.o].start.y]); if (mine) Snd.play('age'); else if (lost) Snd.play('alert'); }
+    else if (e.e === 'news' && e.k === 'losing') { if (e.from === G.human) { ui.toast(tr('{n} is about to fall. Send soldiers!', { n: G.P[e.o].name }), 'bad', [G.P[e.o].start.x, G.P[e.o].start.y]); Snd.play('alert'); } }
+    else if (e.e === 'pay') { /* drawn over the village */ }
     else if (e.e === 'news') { ui.toast(e.k === 'hunt' ? tr('Frederick is out hunting and a feint has drawn off half his men. Vittoria is weak!') : e.k === 'boats' ? tr('Boats from the Po got through with food and gold') : tr('The cathedral will be spared'), e.k === 'holy' ? '' : 'good'); if (e.k !== 'holy') Snd.play('age'); }
     else if (e.e === 'hunted') { if (near) Snd.play('die'); }
     else if (e.e === 'decree') { if (me || near) Snd.play('decree'); }
@@ -126,6 +129,7 @@ function help() {
   <h3>${tr('Mouse and keys')}</h3><p>${tr('Left click or drag selects, right click orders, wheel zooms, WASD pans. Space finds your lord, full stop finds idle settlers, Q selects troops, F then click attacks on the way. Ctrl with a number saves a group.')}</p>
   <h3>${tr('Growing')}</h3><p>${tr('Keep training settlers. Build houses before you run out of room. Put timber yards beside forests and mining lodges beside ore. Two different Hearth Age buildings let you advance, such as a mill and a barracks.')}</p>
   <h3>${tr('Counters')}</h3><p>${tr('Spearmen beat riders. Riders beat archers. Archers beat infantry. Javelineers beat archers. Swordsmen beat spearmen. Rams and stonethrowers break roccas, so guard them.')}</p>
+  <h3>${tr('Villages')}</h3><p>${tr('Some maps have independent villages. Beat the guards of one and it joins you with its people and fields, and pays tribute every 30 seconds. Leave soldiers there: three enemies who stand in an undefended village take it from you. Your rivals can do the same.')}</p>
   <h3>${tr('Decrees')}</h3>${Object.values(DECREES).map(d => `<p><b>${d.name}.</b> ${d.desc}.</p>`).join('')}<p>${tr('A decree only works while your lord is outside, so each one is a risk.')}</p>
   <h3>${tr('The name')}</h3><p>${tr('Regelium was a name for the carroccio of medieval Parma, the war cart that the city militia rallied around in battle. It was also called Biancardo, the white one.')}</p>
   <h3>${tr('The four powers')}</h3>${Object.values(CIVS).map(c => `<p><b>${c.full}.</b> ${c.lore}</p>`).join('')}<p>${tr('These lords and places are real, but they lived up to two centuries apart. This war, the troops and their strengths are invented.')}</p>

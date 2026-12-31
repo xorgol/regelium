@@ -136,6 +136,7 @@ export class View {
   event(e) {
     const vis = e.x === undefined || this.G.human < 0 || this.G.vis[(e.y | 0) * this.G.n + (e.x | 0)];
     if (e.e === 'gone' && e.r === 'wood') { this.stumps.push({ t: e.tile }); if (this.stumps.length > 250) this.stumps.shift(); }
+    if (e.e === 'pay' && e.o === this.G.human) this.add({ ...e });
     if (vis && ['die', 'collapse', 'boom', 'decree', 'heal'].includes(e.e)) this.add({ ...e, col: e.o !== undefined ? this.G.P[e.o].col : 0 });
   }
   massif(x, y) { // four high tiles make one mountain, drawn from the front one; leftovers are foothills
@@ -149,12 +150,13 @@ export class View {
     } g.restore();
   }
   effects(g, now) {
-    const life = { die: 2600, collapse: 1500, boom: 500, decree: 1300, heal: 600, mark: 480 }; this.fx = this.fx.filter(e => now - e.t0 < life[e.e]);
+    const life = { die: 2600, collapse: 1500, boom: 500, decree: 1300, heal: 600, mark: 480, pay: 2200 }; this.fx = this.fx.filter(e => now - e.t0 < life[e.e]);
     for (const e of this.fx) {
       const q = (now - e.t0) / life[e.e], [a, b] = iso(e.x, e.y);
       if (e.e === 'die') { const s = unitSprite(e.t, e.col, 'idle', 0, false); g.save(); g.globalAlpha = 1 - Math.max(0, q - .5) * 2; g.translate(a, b); g.rotate(Math.min(1, q * 7) * 1.45); g.drawImage(s.c, -s.ox, -s.oy, s.w, s.h); g.restore(); }
       if (e.e === 'collapse' || e.e === 'boom') { const m = e.e === 'boom' ? .7 : e.s || 1; for (let i = 0; i < 6 + m * 3; i++) { const t = i * 2.4, r = (6 + h2(i, 4) * 22) * m * (.4 + q); g.globalAlpha = (1 - q) * .8; g.fillStyle = i % 3 ? '#d8c7a0' : '#a08c68'; g.beginPath(); g.arc(a + Math.cos(t) * r, b + Math.sin(t) * r * .5 - q * 22 * m, (4 + h2(i, 9) * 5) * Math.sqrt(m) * (1 + q), 0, 7); g.fill(); g.lineWidth = 1; g.strokeStyle = INK; g.stroke(); } g.globalAlpha = 1; }
       if (e.e === 'decree') { g.globalAlpha = 1 - q; for (const w of [0, .18]) { g.lineWidth = 7 * (1 - q); g.strokeStyle = LEAF; g.beginPath(); g.ellipse(a, b, 380 * Math.max(0, q - w), 190 * Math.max(0, q - w), 0, 0, 7); g.stroke(); } g.globalAlpha = 1; }
+      if (e.e === 'pay') { g.globalAlpha = Math.min(1, 2 - q * 2); g.font = '700 19px Georgia,serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(`+${e.n}`, a, b - 104 - q * 26); g.fillStyle = '#f6cc66'; g.fillText(`+${e.n}`, a, b - 104 - q * 26); g.globalAlpha = 1; }
       if (e.e === 'heal') { g.globalAlpha = 1 - q; g.fillStyle = LEAF; g.fillRect(a - 1.5, b - 34 - q * 12, 3, 10); g.fillRect(a - 5, b - 30.5 - q * 12, 10, 3); g.globalAlpha = 1; }
       if (e.e === 'mark') { g.globalAlpha = 1 - q; for (const [w, c] of [[4.5, INK], [2.4, e.c]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.ellipse(a, b, 22 * (1 - q) + 4, 11 * (1 - q) + 2, 0, 0, 7); g.stroke(); } g.globalAlpha = 1; }
     }

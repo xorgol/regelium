@@ -1,7 +1,7 @@
 // The two historical battles: who starts with what, and how each one is decided.
-import { SCENS, BLDS, DIFFS, RES } from './data.js';
+import { SCENS, BLDS, DIFFS, RES, isMil } from './data.js';
 import { cos, sin, hypot } from './dmath.js';
-import { addBld, spawn, spotNear, calcStats, recount, clearRect, ungarrison, command, freeFarm, setOrder, findRes, forNear, hostile } from './sim.js';
+import { addBld, spawn, spotNear, calcStats, recount, clearRect, ungarrison, command, freeFarm, setOrder, findRes, forNear, hostile, stat, whoOf } from './sim.js';
 
 const TOWN = ['house', 'house', 'house', 'house', 'house', 'barracks', 'stable', 'range', 'smithy', 'mill'];
 const KEEPOUT = ['wall', 'gate', 'farm'];
@@ -43,11 +43,30 @@ function busy(G, o) {
   const s = G.P[o].start, r = ['wood', 'wood', 'gold', 'wood', 'stone', 'gold']; let k = 0;
   for (const u of G.units) if (u.o === o && u.t === 'settler') { const f = freeFarm(G, o, s.x, s.y, 20); if (f) { f.wkr = u.id; setOrder(u, { k: 'farm', id: f.id }); continue; } const q = r[k++ % r.length], t = findRes({ ...G, exps: {} }, u, q, s.x, s.y, 20); if (t >= 0) { G.wk.set(t, (G.wk.get(t) || 0) + 1); setOrder(u, { k: 'gather', r: q, tile: t }); } }
 }
-function village(G, p) {
-  const w = SCENS.borgo.who[p.i], s = p.start, f = s.front; Object.assign(p.res, { food: 100, wood: 100, gold: 50, stone: 50 }); town(G, p.i, w.town, 8, 1);
-  for (let i = 0; i < 6; i++) spawn(G, p.i, 'settler', s.x + cos(i) * 4, s.y + sin(i) * 4); for (const [t, n] of w.guard) for (let i = 0; i < n; i++) spawn(G, p.i, t, s.x + cos(f) * 6 + i * .8, s.y + sin(f) * 6); G.marks.push([w.name, s.x - 1, s.y - 1]);
+export const PAY = 300; // ticks between tributes
+export function village(G, p) {
+  const w = whoOf(G, p), s = p.start, f = s.front; Object.assign(p.res, { food: 100, wood: 100, gold: 50, stone: 50 }); town(G, p.i, w.town, 8, 1);
+  for (let i = 0; i < 6; i++) spawn(G, p.i, 'settler', s.x + cos(i) * 4, s.y + sin(i) * 4); for (const [t, n] of w.guard) for (let i = 0; i < n; i++) spawn(G, p.i, t, s.x + cos(f) * 6 + i * .8, s.y + sin(f) * 6); G.marks?.push([w.name, s.x - 1, s.y - 1]);
+}
+// a village and all its people change sides; to === p.i sets it free again
+export function handOver(G, p, to) {
+  const from = p.liege ?? p.i; if (p.liege === undefined) { p.ids = G.blds.filter(b => b.o === p.i).map(b => b.id); p.folk = G.units.filter(u => u.o === p.i).map(u => u.id); }
+  for (const id of p.ids) { const b = G.byId.get(id); if (b?.o === from) { ungarrison(G, id); b.q = []; b.rally = null; } }
+  for (const id of [...p.ids, ...p.folk]) { const e = G.byId.get(id); if (e?.o !== from) continue; const m = stat(G, e).hp; e.o = to; e.hp = Math.max(1, e.hp / m * stat(G, e).hp); if (e.k === 'u' && e.order?.k !== 'farm') setOrder(e, null); }
+  if (to === p.i) { delete p.liege; delete p.last; p.mad = {}; } else { p.liege = to; p.paid = G.tick; G.ev.push({ e: 'news', k: 'join', o: p.i, to, from }); }
+  p.near = 0; recount(G);
+}
+function held(G, p) { // it pays its lord, and falls to foes who stand in it unopposed
+  const s = p.start, home = p.ids.map(i => G.byId.get(i)).filter(b => b?.o === p.liege && b.t !== 'farm'); if (!home.length) return;
+  if (G.tick - p.paid >= PAY) { p.paid = G.tick; const w = whoOf(G, p).pays, q = G.P[p.liege]; let n = 0; for (const r in w) { q.res[r] += w[r]; n += w[r]; } G.ev.push({ e: 'pay', o: p.liege, x: home[0].x + 1, y: home[0].y + 1, n }); }
+  const men = {}; for (const u of G.units) if (isMil(u.t) && (u.gar ? p.ids.includes(u.gar) : hypot(u.x - s.x, u.y - s.y) < 10)) men[u.o] = (men[u.o] || 0) + 1;
+  let by = -1; for (const o in men) if (+o !== p.liege && men[o] >= 3 && hostile(G, +o, p.liege) && (by < 0 || men[o] > men[by])) by = +o;
+  if (by < 0 || men[p.liege]) { p.near = 0; return; }
+  if (!p.near) G.ev.push({ e: 'news', k: 'losing', o: p.i, to: by, from: p.liege }); if (++p.near > 6) handOver(G, p, by);
 }
 export function stepVillage(G, p) { // tend the fields, and defend them if someone breaks the peace
+  if (p.liege !== undefined) return held(G, p);
+  const by = p.last ?? Object.keys(p.mad || {})[0]; if (by !== undefined && G.P[by].alive && !G.units.some(u => u.o === p.i && isMil(u.t)) && G.blds.some(b => b.o === p.i)) return handOver(G, p, +by);
   const s = p.start, foes = []; if (p.mad) forNear(G, s.x, s.y, 13, u => { if (hostile(G, u.o, p.i)) foes.push(u); });
   const men = []; for (const u of G.units) { if (u.o !== p.i || u.order || u.gar) continue; if (u.t === 'settler') { const f = freeFarm(G, p.i, s.x, s.y, 14); if (f) { f.wkr = u.id; setOrder(u, { k: 'farm', id: f.id }); } } else if (foes.length || hypot(u.x - s.x, u.y - s.y) > 9) men.push(u.id); }
   if (men.length) command(G, men, foes.length ? { k: 'amove', x: foes[0].x, y: foes[0].y } : { k: 'move', x: s.x + cos(s.front) * 6, y: s.y + sin(s.front) * 6 });

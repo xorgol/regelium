@@ -31,7 +31,7 @@ export function makeMap(G, players, civs) {
     starts.push({ x: Math.round(n / 2 + c * rad * k), y: Math.round(n / 2 + s * rad * k) });
   }
   const view = VIEWS[m.view], grid = view && toGrid(view, n), at = q => { const [x, y] = grid(q); return { x: Math.round(x), y: Math.round(y) }; };
-  if (view) starts.splice(0, players, ...(view.seats ? civs.map(c => at(view.seats[c])) : [view.from, view.to, ...(view.villages || [])].slice(0, players).map(at)));
+  if (view) starts.splice(0, players, ...(view.seats ? [...civs.map(c => view.seats[c]), ...(view.villages || [])].map(at) : [view.from, view.to, ...(view.villages || [])].slice(0, players).map(at)));
   const near = (x, y) => Math.min(...starts.map(s => hypot(s.x - x, s.y - y)));
   const put = (x, y, r) => {
     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return false;

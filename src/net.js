@@ -3,7 +3,7 @@
 // and every device runs the same simulation on them. Checksums catch any drift,
 // which a fresh snapshot from the host then repairs.
 import { TICK, CIVS, MAPS, DIFFS } from './data.js';
-import { newGame, step, save, load, apply, checksum, takeover, setLocal } from './sim.js';
+import { newGame, step, save, load, apply, checksum, takeover, setLocal, nameOf } from './sim.js';
 
 export const BUILD = 'dev'; // replaced with a content hash when packaged
 const LOCAL = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname);
@@ -120,7 +120,7 @@ export class Guest {
     if (m.k === 'end') { if (this.phase === 'game') { if (this.G?.over) return this.leave(); return this.over('The host has left the match.'); } this.leave(); return this.h.error('The host closed the room.'); }
     if (m.k === 'lobby' && this.phase !== 'game') { if (!Array.isArray(m.players)) return; this.phase = 'lobby'; this.tries = 0; this.h.lobby({ ...m, map: Object.hasOwn(MAPS, m.map) ? m.map : 'heath', diff: Object.hasOwn(DIFFS, m.diff) ? m.diff : 'knight', ais: m.ais | 0, code: this.code, live: true, players: m.players.slice(0, 4).filter(p => Object.hasOwn(CIVS, p?.civ)).map(p => ({ name: cleanName(p.name), civ: p.civ })) }); }
     if (m.k === 'snap') {
-      let G; try { G = load(String(m.s)); for (const p of G.P) { const c = CIVS[p.civ]; p.nick = cleanName(p.nick); p.name = c.name + (p.nick ? ` (${p.nick})` : ''); p.kills |= 0; p.lost |= 0; } if (!G.P[m.you]) throw new Error('bad seat'); } catch (e) { console.error(e); return this.over('The match data did not arrive correctly.'); }
+      let G; try { G = load(String(m.s)); for (const p of G.P) { const c = CIVS[p.civ]; p.nick = cleanName(p.nick); if (!c) throw new Error('bad power'); nameOf(G, p); p.kills |= 0; p.lost |= 0; } if (!G.P[m.you] || G.P[m.you].calm) throw new Error('bad seat'); } catch (e) { console.error(e); return this.over('The match data did not arrive correctly.'); }
       setLocal(G, m.you | 0); const first = this.phase !== 'game'; this.phase = 'game'; this.G = G; this.epoch = m.e; this.buf = []; this.tries = 0; this.heard = performance.now(); this.stalled = this.held = false; this.h.wait([], 0); first ? this.h.start(G) : this.h.swap(G); this.ack();
     }
     if (m.k === 't' && m.e === this.epoch && Array.isArray(m.c)) { this.buf.push(m); this.heard = performance.now(); if (this.stalled) { this.stalled = false; this.h.wait([], 0); } }

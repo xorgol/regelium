@@ -48,7 +48,7 @@ export class UI {
     const mark = (c, a = x, b = y) => { this.v.add({ e: 'mark', x: a, y: b, c }); play('go'); };
     if (this.mode === 'amove' && !(e && e.o !== G.human)) { this.mode = null; this.act({ t: 'amove', ids, x, y }); mark('#ff8d70'); this.refresh(true); return true; } this.mode = null;
     if (e && e.o !== G.human) {
-      if (!Sim.hostile(G, e.o, G.human)) { const now = performance.now(); if (!(this.ask?.o === e.o && now - this.ask.t < 5000)) { this.ask = { o: e.o, t: now }; this.toast(tr('{n} is at peace with you. Tap again to attack.', { n: G.P[e.o].name })); return true; } this.ask = null; }
+      if (!Sim.hostile(G, e.o, G.human)) { const now = performance.now(); if (!(this.ask?.o === e.o && now - this.ask.t < 5000)) { this.ask = { o: e.o, t: now }; this.toast(tr('{n} is at peace with you. Tap again to attack: beat its guards and it joins you.', { n: G.P[e.o].name })); return true; } this.ask = null; }
       this.act({ t: 'attack', ids, id: e.id }); mark('#ff5a3c', ...Sim.center(e)); return true; }
     const w = !e && this.wildAt(sx, sy, touch); if (w) { this.act({ t: 'attack', ids, id: w.id }); mark('#ff5a3c', w.x, w.y); return true; }
     if (e && e.k === 'b') {
@@ -149,7 +149,7 @@ export class UI {
     const one = es.length === 1 && es[0], cnt = {}; for (const e of es) cnt[e.t] = (cnt[e.t] || 0) + 1;
     const sig = [Object.entries(cnt), es[0].o, one && [one.id, one.done, one.q?.map(q => q.key || q.kind), one.gar?.length, one.stall], p.age, Object.keys(p.tech).length, this.mode, es[0].stance, p.bell, G.over, this.arm].join('|');
     if (sig !== this.sig || force) { this.sig = sig; const cs = panel.querySelector('.cmds')?.scrollLeft || 0, keep = this.lastKey === es[0].t; this.lastKey = es[0].t; this.build(es, one, cnt); const c = panel.querySelector('.cmds'); if (c && keep) c.scrollLeft = cs; this.hooks.layout(); }
-    if (one) { const m = Sim.stat(G, one).hp, hp = panel.querySelector('.hp i'); if (hp) hp.style.width = Math.max(0, one.hp / m * 100) + '%'; const st = panel.querySelector('.st'); if (st) st.textContent = this.status(one, m); const q = one.q?.[0], qi = panel.querySelector('.queue i'); if (q && qi) qi.style.width = (1 - q.left / q.time) * 100 + '%'; }
+    if (one) { const m = Sim.stat(G, one).hp, hp = panel.querySelector('.hp i'); if (hp) hp.style.width = Math.max(0, one.hp / m * 100) + '%'; const st = panel.querySelector('.st'), vil = one.k === 'b' && G.P.find(p => p.liege === one.o && p.ids.includes(one.id)); if (st) st.textContent = this.status(one, m) + (vil && one.o === G.human ? `. ${tr('{n} pays you {x} every 30 seconds', { n: vil.name, x: Object.entries(Sim.whoOf(G, vil).pays).map(([r, n]) => `${n} ${RES_NAME[r].toLowerCase()}`).join(', ') })}` : ''); const q = one.q?.[0], qi = panel.querySelector('.queue i'); if (q && qi) qi.style.width = (1 - q.left / q.time) * 100 + '%'; }
     this.btns.forEach(b => { if (!b.block) return; const r = b.block(); b.el.classList.toggle('off', !!r); b.el.querySelectorAll('.cost span').forEach(z => z.classList.toggle('lack', p.res[z.dataset.r] < +z.dataset.n)); if (b.em) b.em.textContent = r && r !== tr('Not enough resources') ? r : b.desc; });
   }
   status(e, m) {

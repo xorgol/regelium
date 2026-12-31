@@ -30,7 +30,7 @@ export const RIDGES = [
 export const VIEWS = {
   province: {
     at: [44.70, 10.03], R: 61, roads: ROADS, hills: 1, bend: 3,
-    seats: { parma: [44.80, 10.385], pallavicino: [44.955, 10.035], rossi: [44.46, 10.065], landi: [44.665, 9.72] },
+    seats: { parma: [44.80, 10.385], pallavicino: [44.955, 10.035], rossi: [44.46, 10.065], landi: [44.665, 9.72] }, villages: [P.Colorno, P.Torrechiara, P.Fornovo, P['Borgo Val di Taro'], P.Salsomaggiore],
     marks: Object.keys(P).filter(k => k !== 'Fontevivo').map(k => [k, ...P[k]]), rivers: [['Po', 45.01, 10.17], ['Taro', 44.77, 10.17], ['Ceno', 44.675, 9.92], ['Enza', 44.62, 10.40], ['Taro', 44.50, 9.80]],
   },
   borgo: { // Parma to Fidenza, along the Via Emilia

@@ -88,17 +88,22 @@ export function stepAI(G, p) {
   }
 
   // --- war
-  const foes = G.P.filter(q => q.alive && hostile(G, q.i, p.i)); if (!foes.length) return;
+  const foes = G.P.filter(q => q.alive && !q.calm && hostile(G, q.i, p.i)); if (!foes.length) return;
   const intr = []; for (const b of [home, keep]) if (b) forNear(G, b.x + 2, b.y + 2, 13, u => { if (hostile(G, u.o, p.i)) intr.push(u); });
   const hit = G.tick - p.alert < 40 && hypot(p.ax - hx, p.ay - hy) < 20;
   const fighters = army.filter(u => !u.gar && !UNITS[u.t].bldOnly);
   if ((intr.length > 1 || hit) && A.mode !== 'war') { const x = intr[0]?.x ?? p.ax, y = intr[0]?.y ?? p.ay; const free = fighters.filter(u => !u.order || u.order.k === 'move'); if (free.length) command(G, free.map(u => u.id), { k: 'amove', x, y }); }
   if (intr.length > 5 && fighters.length < intr.length / 2 && hall) { let k = 8; for (const u of S) if (k && !u.gar && u.order?.k !== 'garrison' && hypot(u.x - intr[0].x, u.y - intr[0].y) < 6 && hall.gar.length < 14) { u.prev = u.order; setOrder(u, { k: 'garrison', id: hall.id }); k--; } }
   else if (!intr.length) for (const b of blds) if (b.gar.length && n % 6 === 0) { const out = b.gar.filter(i => G.byId.get(i).t !== 'sovereign'); if (out.length) { b.gar = b.gar.filter(i => !out.includes(i)); for (const i of out) { const u = G.byId.get(i); u.gar = 0; u.x = b.x + b.s + .5; u.y = b.y + b.s + .5; setOrder(u, u.prev || null); u.prev = null; } } }
+  function raid() { // the nearest village that is free, or that a rival has left unguarded
+    const free = fighters.filter(u => !u.order && u.t !== 'mender'), k = Math.min(14, free.length - (G.opts.scen ? 8 : 0)); if (k < 9) return false; let v = null, bd = 60;
+    for (const q of G.P) { if (!q.calm || q.liege === p.i || !(q.liege === undefined ? G.blds.some(b => b.o === q.i) : hostile(G, q.liege, p.i) && q.ids.some(i => G.byId.has(i)))) continue; const d = hypot(q.start.x - hx, q.start.y - hy); if (d < bd) { bd = d; v = q; } }
+    if (!v) return false; A.raid = { v: v.i, ids: free.slice(0, k).map(u => u.id), n: k, end: now + 150 }; return true;
+  }
   const target = q => { const b = G.blds.filter(z => z.o === q.i && (z.t === 'keep' || z.t === 'hall')).sort((a, c) => (a.t === 'keep' ? 0 : 1) - (c.t === 'keep' ? 0 : 1))[0]; if (b) return [b.x + 2, b.y + 2, b]; const s = sovereignOf(G, q.i), h = s?.gar && G.byId.get(s.gar); return h ? [h.x + 1, h.y + 1, h] : s ? [s.x, s.y, s] : null; };
   if (A.mode === 'grow' && now > A.next && army.length >= A.wave && !(p.age === 0 && now < D.first * 1.6)) {
     const q = foes.sort((a, b) => hypot(a.start.x - hx, a.start.y - hy) - hypot(b.start.x - hx, b.start.y - hy))[rng(G) < .75 ? 0 : foes.length - 1];
-    A.mode = 'war'; A.tgt = q.i; A.size = army.length; A.troop = army.filter(u => !u.gar).map(u => u.id); A.go = 0; G.ev.push({ e: 'march', o: p.i, to: q.i });
+    A.raid = null; A.mode = 'war'; A.tgt = q.i; A.size = army.length; A.troop = army.filter(u => !u.gar).map(u => u.id); A.go = 0; G.ev.push({ e: 'march', o: p.i, to: q.i });
   }
   if (A.mode === 'war') {
     const q = G.P[A.tgt], T = A.troop.map(i => G.byId.get(i)).filter(Boolean), t = q?.alive && target(q); A.troop = T.map(u => u.id);
@@ -108,5 +113,11 @@ export function stepAI(G, p) {
       if (men.length) command(G, men.map(u => u.id), t[2].k === 'u' ? { k: 'attack', id: t[2].id } : { k: 'amove', x: t[0], y: t[1] });
       if (siege.length) { if (t[2].k === 'b') command(G, siege.map(u => u.id), { k: 'attack', id: t[2].id }); else command(G, siege.map(u => u.id), { k: 'amove', x: t[0], y: t[1] }); }
     }
+  } else if (A.raid) { // out to win a village
+    const v = G.P[A.raid.v], T = A.raid.ids.map(i => G.byId.get(i)).filter(Boolean), done = v.liege === p.i;
+    if (done || T.length < A.raid.n * .35 || now > A.raid.end || !(v.liege === undefined ? G.blds.some(b => b.o === v.i) : v.ids.some(i => G.byId.has(i)))) { A.rest = now + (done ? 210 : 270); A.raid = null; if (T.length && !done) command(G, T.map(u => u.id), { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
+    const idle = T.filter(u => !u.order).map(u => u.id); if (!idle.length) return; const foe = v.liege === undefined && (G.units.find(u => u.o === v.i && isMil(u.t)) || G.blds.find(b => b.o === v.i));
+    command(G, idle, foe ? { k: 'attack', id: foe.id } : { k: 'amove', x: v.start.x + 1, y: v.start.y + 3 });
+  } else if (n % 7 === 0 && now > D.first * .6 && now > (A.rest || 0) && A.next - now > 45 && !intr.length && raid()) { /* on its way */
   } else if (n % 9 === 0) { const x = hx + cos(front) * 8.5, y = hy + sin(front) * 8.5, away = army.filter(u => !u.order && !u.gar && hypot(u.x - x, u.y - y) > 7); if (away.length) command(G, away.map(u => u.id), { k: 'move', x, y }); }
 }
