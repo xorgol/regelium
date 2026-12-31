@@ -1,6 +1,7 @@
 // The two historical battles: who starts with what, and how each one is decided.
 import { SCENS, BLDS, DIFFS, RES, isMil } from './data.js';
 import { cos, sin, hypot } from './dmath.js';
+import { cityBuild } from './city.js';
 import { addBld, spawn, spotNear, calcStats, recount, clearRect, ungarrison, command, freeFarm, setOrder, findRes, forNear, hostile, stat, whoOf } from './sim.js';
 
 const TOWN = ['house', 'house', 'house', 'house', 'house', 'barracks', 'stable', 'range', 'smithy', 'mill'];
@@ -29,11 +30,15 @@ export function setup(G) {
     G.marks = [['Parma', us.start.x - 6, us.start.y - 6], ['Duomo', duomo.x + 1.5, duomo.y + 1.5], ['Borgo San Donnino', foe.start.x - 5, foe.start.y - 5], ['Duomo', san.x + 1.5, san.y + 1.5]];
     for (const p of G.P) if (p.calm) village(G, p);
   } else {
-    Object.assign(us.res, { food: 700, wood: 600, gold: 400, stone: 500 });
-    town(G, 0, ['barracks', 'range', 'stable', 'chapel', 'smithy', 'house', 'house', 'house', 'house', 'house']); ring(G, 0, us.start, 12);
-    army(G, 0, 7, [['spearman', 8], ['swordsman', 4], ['archer', 9], ['lancer', 3]]);
-    foe.age = 2; calcStats(G, foe); Object.assign(foe.res, { food: 900, wood: 900, gold: 700, stone: 300 }); town(G, 1, [...TOWN, 'workshop', 'chapel', 'house'], 12);
-    army(G, 1, 9, [['spearman', 8 + hard * 2], ['swordsman', 5 + hard], ['archer', 7 + hard], ['lancer', 4 + hard], ['mountbow', 3], ['ram', 1 + hard]]); foe.ai.next = 240 - hard * 30; foe.ai.wave = 12 + hard * 5;
+    Object.assign(us.res, { food: 900, wood: 700, gold: 500, stone: 500 }); G.marks = [['Vittoria', foe.start.x - 5, foe.start.y - 5], ['Platea communis', 79, 48.5], ['Porta Santa Croce', 80, 91], ['Porta San Michele', 80, 26], ['Capo di Ponte', 76, 99]];
+    G.blds.find(b => b.o === 0 && b.t === 'hall').look = 'comune'; cityBuild(G, 0, addBld); us.start.front = 1.571;
+    for (let i = 0; i < 14; i++) spawn(G, 0, 'settler', 78 + i % 4, 45 + (i >> 1)); busy(G, 0);
+    const men = (x, y, list) => { let k = 0; for (const [t, m] of list) for (let i = 0; i < m; i++, k++) spawn(G, 0, t, x + k % 4 * .9, y + (k >> 2) * .9); }; // posted at the gates and in the square
+    men(76, 85, [['spearman', 6], ['archer', 6]]); men(78, 93, [['lancer', 3], ['archer', 4]]); men(77, 50, [['swordsman', 5], ['spearman', 4], ['archer', 3], ['mender', 1]]); men(79, 30, [['spearman', 3], ['archer', 2]]);
+    foe.age = 2; calcStats(G, foe); Object.assign(foe.res, { food: 900, wood: 900, gold: 700, stone: 300 }); town(G, 1, [...TOWN, 'workshop', 'chapel', 'market', 'house', 'house'], 13, 1);
+    for (const b of G.blds) if (b.o === 1) b.hp *= .5; // timber and canvas
+    army(G, 1, 9, [['spearman', 8 + hard * 2], ['swordsman', 5 + hard], ['archer', 7 + hard], ['lancer', 4 + hard], ['mountbow', 3], ['ram', 1 + hard]]); foe.ai.next = 170 - hard * 25; foe.ai.wave = 14 + hard * 5;
+    for (const p of G.P) if (p.calm) village(G, p);
   }
   const ids = G.blds.filter(b => b.o === 1 && !KEEPOUT.includes(b.t) && b.t !== 'tower' && !b.holy).map(b => b.id);
   for (const p of G.P) { const w = whoOf(G, p); if (w?.side !== undefined) { handOver(G, p, w.side); p.mus = 0; } } G.ev.length = 0; // some villages have already chosen
@@ -85,11 +90,12 @@ export function stepScen(G) {
   if (G.over || !G.goal) return; const g = G.goal, foe = G.P[1], hard = Object.keys(DIFFS).indexOf(G.opts.diff);
   if (razed(G) >= g.n) return win(G, 'razed'); if (!g.end) return;
   if (G.tick >= g.end) return win(G, 'held');
-  if (G.tick % 600 === 0 && !g.hunt) for (const r of RES) foe.res[r] += r === 'stone' ? 0 : 50 + hard * 35; // supplies from Cremona
-  if (G.tick === 3600 || G.tick === 7200) { G.P[0].res.food += 350; G.P[0].res.gold += 100; G.ev.push({ e: 'news', k: 'boats' }); }
+  const theirs = G.P.filter(p => p.liege === 1).length; if (G.tick % 600 === 0 && !g.hunt) for (const r of RES) foe.res[r] += r === 'stone' ? 0 : (20 + hard * 12) * (1 + theirs); // supplies from Cremona
+  if (G.tick % 2400 === 0) { const ok = G.P.some((p, i) => SCENS.siege.who[i]?.boats && p.liege === 0) || G.P.length < 3; if (ok) { G.P[0].res.food += 300; G.P[0].res.gold += 120; } G.ev.push({ e: 'news', k: ok ? 'boats' : 'noboats' }); }
   if (!g.hunt && G.tick >= g.end * .7) { // Frederick rides off to hunt, a feint draws off more men, and the camp is weak
-    g.hunt = 1; foe.ai.next = G.tick / 10 + 300; foe.ai.mode = 'grow'; foe.ai.troop = []; for (const b of G.blds) if (b.o === 1 && b.gar.length) ungarrison(G, b.id);
-    let odd = 0; for (const u of G.units.filter(u => u.o === 1 && u.t !== 'settler' && (['lancer', 'mountbow', 'outrider'].includes(u.t) || odd++ % 2))) { G.byId.delete(u.id); G.units.splice(G.units.indexOf(u), 1); }
-    for (const u of G.units) if (u.o === 1 && u.t !== 'settler' && u.order) u.order = null; recount(G); G.ev.push({ e: 'news', k: 'hunt' });
+    g.hunt = 1; foe.ai.next = G.tick / 10 + 300; foe.ai.rest = G.tick / 10 + 240; for (const b of G.blds) if (b.o === 1) b.q = b.q.filter(q => q.kind !== 'unit' || !isMil(q.key)); foe.ai.mode = 'grow'; foe.ai.troop = []; for (const b of G.blds) if (b.o === 1 && b.gar.length) ungarrison(G, b.id);
+    let odd = 0; for (const u of G.units.filter(u => u.o === 1 && u.t !== 'settler' && (['lancer', 'mountbow', 'outrider'].includes(u.t) || odd++ % 4))) { G.byId.delete(u.id); G.units.splice(G.units.indexOf(u), 1); }
+    for (const u of G.units) if (u.o === 1 && u.t !== 'settler' && u.order) u.order = null; recount(G); for (const r of RES) foe.res[r] = Math.min(foe.res[r], 150); for (let i = 0; i < 18; i++) spawn(G, 0, i > 14 ? 'ram' : i % 3 ? 'spearman' : 'swordsman', 77 + i % 6, 92 + (i / 6 | 0)); // the whole town turns out at the west gate
+    recount(G); G.ev.push({ e: 'news', k: 'hunt' }); // the war chest travels with him
   }
 }

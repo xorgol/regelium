@@ -1,6 +1,8 @@
 import { atan2, cos, hypot, sin } from './dmath.js';
 import { MAPS, RCODE } from './data.js';
 import { VIEWS, RIVERS, RIDGES, toGrid, along } from './geo.js';
+import { cityLand } from './city.js';
+export { along };
 export function rng(G) { // mulberry32, state kept in G so saves replay identically
   let t = (G.rs = (G.rs + 0x6D2B79F5) | 0);
   t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
@@ -15,7 +17,7 @@ function noise(G, n, cell) {
     return (p(0, 0) * (1 - a) + p(1, 0) * a) * (1 - b) + (p(0, 1) * (1 - a) + p(1, 1) * a) * b;
   };
 }
-export const GRASS = 0, MEADOW = 1, EARTH = 2, WATER = 3, SAND = 4, PEAK = 5;
+export const GRASS = 0, MEADOW = 1, EARTH = 2, WATER = 3, SAND = 4, PEAK = 5, PAVE = 6, BRIDGE = 7;
 export const barred = t => t === WATER || t === PEAK;
 export const AMT = [0, 110, 130, 700, 350];
 
@@ -36,7 +38,7 @@ export function makeMap(G, players, civs, open = []) {
     starts.push({ x: Math.round(n / 2 + c * rad * k), y: Math.round(n / 2 + s * rad * k) });
   }
   const view = VIEWS[m.view], grid = view && toGrid(view, n), at = q => { const [x, y] = grid(q); return { x: Math.round(x), y: Math.round(y) }; };
-  if (view) starts.splice(0, players, ...(view.seats ? [...civs.map(c => view.seats[c]), ...open.map(i => view.villages[i])].map(at) : [view.from, view.to, ...(view.villages || [])].slice(0, players).map(at)));
+  if (view) starts.splice(0, players, ...(view.seats ? [...civs.map(c => view.seats[c]), ...open.map(i => view.villages[i])].map(at) : (view.cells || [view.from, view.to, ...(view.villages || [])]).slice(0, players).map(at)));
   const near = (x, y) => Math.min(...starts.map(s => hypot(s.x - x, s.y - y)));
   const put = (x, y, r) => {
     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return false;
@@ -83,7 +85,7 @@ export function makeMap(G, players, civs, open = []) {
     if (near(x, y) < 17) continue;
     blob(x, y, [RCODE.gold, RCODE.stone, RCODE.food][k % 3], 5);
   }
-  if (view) { roads(G, view, grid, near); return starts; }
+  if (view) { roads(G, view, grid, near); if (view.cells) cityLand(G); return starts; }
   // guarantee a road from every base to the middle
   for (const s of starts) {
     let x = s.x, y = s.y, wob = 0;
@@ -103,7 +105,7 @@ export function makeMap(G, players, civs, open = []) {
 // ---------- real places ----------
 function land(G, v, grid, { near, put, R, f1, f2, w1, w2, g1 }) {
   const n = G.n, wide = v.wide || 1, road = v.roads.map(r => r.map(grid));
-  const riv = Object.values(RIVERS).map(r => ({ w: r.w * wide, deep: r.deep, p: r.p.map(grid) })), km = n / v.R * .7071;
+  const riv = (v.flow || Object.values(RIVERS)).map(r => ({ w: r.w * wide, deep: r.deep, p: r.p.map(grid) })), km = n / v.R * .7071;
   const crest = v.hills && [[44.62, 9.42], [44.48, 9.49], [44.42, 9.62], [44.40, 9.78], [44.44, 9.90], [44.41, 9.99], [44.37, 10.06], [44.32, 10.16], [44.28, 10.30]].map(grid), foot = v.hills && [[44.90, 9.60], [44.82, 9.92], [44.70, 10.22], [44.62, 10.45]].map(grid);
   const high = v.hills ? RIDGES.map(([w, p]) => [w * km, p.map(grid)]) : [];
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

@@ -57,7 +57,7 @@ function events() {
     else if (e.e === 'news' && e.k === 'ride') { ui.toast(tr('{r} rides out to settle the war', { r: G.P[e.o].ruler }), 'good', G.P[e.o].alive ? ui.seat(e.o) : undefined); Snd.play('march'); }
     else if (e.e === 'news' && e.k === 'losing') { if (e.from === G.human) { ui.toast(tr('{n} is about to fall. Send soldiers!', { n: G.P[e.o].name }), 'bad', [G.P[e.o].start.x, G.P[e.o].start.y]); Snd.play('alert'); } }
     else if (e.e === 'pay') { /* drawn over the village */ }
-    else if (e.e === 'news') { ui.toast(e.k === 'hunt' ? tr('Frederick is out hunting and a feint has drawn off half his men. Vittoria is weak!') : e.k === 'boats' ? tr('Boats from the Po got through with food and gold') : tr('The cathedral will be spared'), e.k === 'holy' ? '' : 'good'); if (e.k !== 'holy') Snd.play('age'); }
+    else if (e.e === 'news') { ui.toast(e.k === 'hunt' ? tr('Frederick is out hunting and a feint has drawn off his men. The people of Parma take up arms at the west gate. Burn Vittoria!') : e.k === 'noboats' ? tr('No boats today: Cornocchio is not in our hands') : e.k === 'boats' ? tr('Boats from the Po got through with food and gold') : tr('The cathedral will be spared'), e.k === 'holy' ? '' : 'good'); if (e.k !== 'holy') Snd.play('age'); }
     else if (e.e === 'hunted') { if (near) Snd.play('die'); }
     else if (e.e === 'decree') { if (me || near) Snd.play('decree'); }
     else if (near) Snd.play(e.e);

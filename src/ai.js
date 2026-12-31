@@ -89,7 +89,7 @@ export function stepAI(G, p) {
     if (!b.done || b.q.length > (p.res.food > 800 ? 2 : 0) || b.t === 'hall') continue; const rams = army.filter(u => UNITS[u.t].bldOnly || UNITS[u.t].aoe).length;
     const opts = Object.keys(UNITS).filter(k => { const u = UNITS[k]; return u.at === b.t && u.age <= p.age && (!u.civ || u.civ === p.civ) && k !== 'outrider' && !(u.at === 'workshop' && rams >= 2 + p.age * 2) && !(k === 'mender' && army.filter(z => z.t === 'mender').length > 1); });
     if (b.t === 'stable' && p.age === 1 && army.filter(u => u.t === 'outrider').length < 3) opts.push('outrider'); if (!opts.length) continue;
-    const k = opts[(rng(G) * opts.length) | 0], c = p.st[k].cost; if ((c.food || 0) + keepFood > p.res.food && keepFood && c.food) continue; train(G, b.id, 'unit', k);
+    const k = opts[(rng(G) * opts.length) | 0], c = p.st[k].cost; if (now < A.rest) break; if ((c.food || 0) + keepFood > p.res.food && keepFood && c.food) continue; train(G, b.id, 'unit', k);
   }
 
   // --- war
@@ -101,7 +101,7 @@ export function stepAI(G, p) {
   if (intr.length > 5 && fighters.length < intr.length / 2 && hall) { let k = 8; for (const u of S) if (k && !u.gar && u.order?.k !== 'garrison' && hypot(u.x - intr[0].x, u.y - intr[0].y) < 6 && hall.gar.length < 14) { u.prev = u.order; setOrder(u, { k: 'garrison', id: hall.id }); k--; } }
   else if (!intr.length) for (const b of blds) if (b.gar.length && n % 6 === 0) { const out = b.gar.filter(i => G.byId.get(i).t !== 'sovereign'); if (out.length) { b.gar = b.gar.filter(i => !out.includes(i)); for (const i of out) { const u = G.byId.get(i); u.gar = 0; u.x = b.x + b.s + .5; u.y = b.y + b.s + .5; setOrder(u, u.prev || null); u.prev = null; } } }
   function raid() { // the nearest village that is free, or that a rival has left unguarded
-    const free = fighters.filter(u => !u.order && u.t !== 'mender'), k = Math.min(14, free.length - (G.opts.scen ? 8 : 0)); if (k < 9) return false; let v = null, bd = 60;
+    const free = fighters.filter(u => !u.order && u.t !== 'mender'), k = Math.min(14, free.length - (G.opts.scen ? 8 : 0)); if (k < 9) return false; let v = null, bd = G.opts.scen === 'siege' ? 110 : 60;
     for (const q of G.P) { if (!q.calm || q.liege === p.i || !(q.liege === undefined ? G.blds.some(b => b.o === q.i) : hostile(G, q.liege, p.i) && q.ids.some(i => G.byId.has(i)))) continue; const d = hypot(q.start.x - hx, q.start.y - hy); if (d < bd) { bd = d; v = q; } }
     if (!v) return false; A.raid = { v: v.i, ids: free.slice(0, k).map(u => u.id), n: k, end: now + 150 }; return true;
   }
@@ -114,7 +114,7 @@ export function stepAI(G, p) {
   if (A.mode === 'war') {
     const q = G.P[A.tgt], T = A.troop.map(i => G.byId.get(i)).filter(Boolean), t = q?.alive && target(q); A.troop = T.map(u => u.id);
     if (late && n % 15 === 0) for (const u of army) if (!u.gar && !A.troop.includes(u.id)) { A.troop.push(u.id); T.push(u); }
-    if (!t || T.length < A.size * .25) { A.mode = 'grow'; A.next = now + (t ? late ? 40 : D.every : 20); if (t) A.wave = Math.min(45, A.wave + D.grow); if (T.length) command(G, A.troop, { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
+    if (!t || T.length < A.size * .25) { A.mode = 'grow'; A.next = now + (t ? late ? 40 : D.every * (G.opts.scen === 'siege' ? .45 : 1) : 20); if (t) A.wave = Math.min(45, A.wave + D.grow); if (T.length) command(G, A.troop, { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
     if (n % 4 === 0 || !A.go) {
       const idle = T.filter(u => !u.order || !A.go), siege = idle.filter(u => UNITS[u.t].bldOnly || UNITS[u.t].aoe), men = idle.filter(u => !siege.includes(u)); A.go = 1;
       if (men.length) command(G, men.map(u => u.id), t[2].k === 'u' ? { k: 'attack', id: t[2].id } : { k: 'amove', x: t[0], y: t[1] });

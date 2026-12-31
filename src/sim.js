@@ -1,7 +1,8 @@
 import { tr } from './i18n.js';
 import { atan2, cos, hypot, sin } from './dmath.js';
-import { TICK, RES, POP_MAX, AGES, UNITS, BLDS, TECHS, DECREES, DECREE_CD, CIVS, DIFFS, RCODE, RNAME, RATE, isMil, MAPS, SCENS } from './data.js';
+import { TICK, RES, POP_MAX, AGES, UNITS, BLDS, BUILD_MENU, TECHS, DECREES, DECREE_CD, CIVS, DIFFS, RCODE, RNAME, RATE, isMil, MAPS, SCENS } from './data.js';
 import { Pather, rectDist } from './path.js';
+import { inside } from './city.js';
 import { makeMap, openVillages, rng, WATER, barred } from './map.js';
 import { stepAI, initAI } from './ai.js';
 import { setup, stepScen, stepVillage, village, handOver } from './scen.js';
@@ -34,8 +35,8 @@ export function newGame(o) {
     const s = p.start, f = s.front; if (whoOf(G, p)?.calm) { p.calm = true; p.ai = null; if (!o.scen) village(G, p); continue; }
     addBld(G, p.i, 'hall', s.x - 2, s.y - 2, true);
     let kx = Math.round(s.x + cos(f) * 6.5) - 2, ky = Math.round(s.y + sin(f) * 6.5) - 2;
-    if (o.scen !== 'siege' || !p.i) { clearRect(G, kx - 1, ky - 1, 6); addBld(G, p.i, 'keep', kx, ky, true); } // Vittoria was a timber town
-    for (const a of [2.1, -2.1]) {
+    if (o.scen !== 'siege') { clearRect(G, kx - 1, ky - 1, 6); addBld(G, p.i, 'keep', kx, ky, true); } // Vittoria was a timber town
+    if (o.scen !== 'siege' || p.i) for (const a of [2.1, -2.1]) {
       const h = spotNear(G, 'house', s.x + cos(f + a) * 5, s.y + sin(f + a) * 5);
       if (h) addBld(G, p.i, 'house', h[0], h[1], true);
     }
@@ -46,7 +47,7 @@ export function newGame(o) {
     for (const d of [-.9, .9]) spawn(G, p.i, 'spearman', s.x + cos(f + d) * 4.6, s.y + sin(f + d) * 4.6);
     if (p.ai) initAI(G, p);
   }
-  if (o.scen) setup(G); stock(G); for (const p of G.P) nameOf(G, p);
+  if (o.scen) setup(G); stock(G); if (o.scen === 'siege') for (const w of G.wild.slice()) if (inside(w.x, w.y)) { G.wild.splice(G.wild.indexOf(w), 1); G.byId.delete(w.id); } for (const p of G.P) nameOf(G, p);
   recount(G); updateVis(G);
   return G;
 }
@@ -655,7 +656,7 @@ export function apply(G, pi, c) {
     } break;
     case 'stance': for (const u of us) u.stance = c.on ? 1 : 0; break;
     case 'place': {
-      if (!has(BLDS, c.b) || !Array.isArray(c.at)) return false; let first = null;
+      if (!BUILD_MENU.includes(c.b) || !Array.isArray(c.at)) return false; let first = null;
       for (const q of c.at.slice(0, 61)) if (Array.isArray(q) && Number.isInteger(q[0]) && Number.isInteger(q[1])) { const z = place(G, pi, c.b, q[0], q[1]); first ||= z; }
       if (!first) return false; let crew = S; if (c.b === 'farm') crew = S.filter(u => !(u.order?.k === 'farm' || (u.order?.k === 'build' && G.byId.get(u.order.id)?.t === 'farm'))).slice(0, 1);
       if (crew.length) command(G, crew.map(u => u.id), { k: 'build', id: first.id }); return true;

@@ -38,12 +38,14 @@ export const VIEWS = {
     at: [44.835, 10.205], R: 25, roads: [EMILIA, [P.Fidenza, [44.78, 10.06]], [P.Parma, P.Torrechiara], [P.Fidenza, P.Busseto], [P.Parma, P.Colorno], [P.Fidenza, [44.93, 10.12], P['San Secondo']], [[44.823, 10.19], P.Fontevivo, [44.93, 10.12]], [P.Parma, [44.75, 10.215], P.Fornovo]], wide: 2, bend: 5, trees: .7, from: [44.80, 10.352], to: [44.872, 10.035], villages: [P.Fontevivo, [44.823, 10.19], [44.93, 10.12], [44.75, 10.215]],
     marks: [['Via Emilia', 44.813, 10.27]], rivers: [['Taro', 44.85, 10.235], ['Stirone', 44.895, 10.085], ['Taro', 44.77, 10.175]],
   },
-  siege: { // Parma on the east bank of its torrent, Vittoria out to the west
-    at: [44.80, 10.31], R: 3.6, roads: [[[44.80, 10.337], [44.80, 10.32], [44.792, 10.295]], [[44.80, 10.337], [44.806, 10.315], [44.818, 10.28]], [[44.80, 10.337], [44.79, 10.36]], [[44.792, 10.295], [44.81, 10.29]]], wide: 2.3, bend: 5, trees: .68, from: [44.80, 10.337], to: [44.792, 10.295],
-    marks: [['Parma', 44.80, 10.337], ['Vittoria', 44.792, 10.295], ['Biduzzano', 44.788, 10.316]], rivers: [['Parma', 44.81, 10.323], ['Baganza', 44.779, 10.309]],
+  siege: { // Parma and Vittoria, 28 metres to a tile, south to the lower right; the villages stand closer than they do
+    cells: [[84, 52], [87, 133], [21, 74], [80, 9], [32, 128], [138, 104]], roads: [[[80, -2], [80, 118], [77, 162]], [[80, 118], [87, 133], [108, 124], [138, 104]], [[58, 51], [44, 60], [21, 74], [-2, 80]], [[79, 124], [54, 122], [32, 128]], [[100, 47], [118, 44], [162, 40]], [[80, 104], [108, 110], [138, 104]]],
+    flow: [{ w: 2.2, p: [[162, 40], [140, 47], [118, 51], [113, 53], [104, 56], [95, 59], [88, 60.5], [80, 61.5], [70, 63], [60, 64], [48, 66], [30, 69], [12, 60], [-2, 58]] }, { w: 1.7, p: [[162, 78], [146, 72], [128, 62], [113, 53]] }], wide: 1, bend: 3, trees: .7,
+    marks: [], rivers: [['Parma', 52, 66], ['Baganza', 134, 66], ['Ghiaia', 71, 57.5]],
   },
 };
-export const toGrid = (v, n) => ([lat, lon]) => { const e = (lon - v.at[1]) * 78.9, s = (v.at[0] - lat) * 111.2; return [n / 2 * (1 + (e + s) / v.R), n / 2 * (1 + (s - e) / v.R)]; };
+// a view with its own cells is already laid out in tiles
+export const toGrid = (v, n) => ([lat, lon]) => { if (v.cells) return [lat, lon]; const e = (lon - v.at[1]) * 78.9, s = (v.at[0] - lat) * 111.2; return [n / 2 * (1 + (e + s) / v.R), n / 2 * (1 + (s - e) / v.R)]; };
 // nearest point of a line: distance, and how far along it
 export function along(pts, x, y) {
   let d2 = 1e9, at = 0, run = 0;

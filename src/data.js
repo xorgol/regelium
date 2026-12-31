@@ -54,6 +54,16 @@ export const BLDS = {
   wall: { name: 'Stone Wall', s: 1, age: 1, cost: { stone: 5 }, time: 6, hp: 1300, am: 6, ap: 11, los: 1, desc: 'Drag to draw a line.' },
   gate: { name: 'Gate', s: 1, age: 1, cost: { stone: 30 }, time: 18, hp: 1800, am: 6, ap: 11, los: 3, desc: 'Opens only for your people.' },
 };
+// standing landmarks, which nobody can build
+Object.assign(BLDS, {
+  duomo: { name: 'Cathedral', s: 5, age: 9, cost: { stone: 900 }, time: 120, hp: 5000, am: 4, ap: 10, los: 8, gar: 20, desc: 'Finished in the 1100s. Its thick walls can shelter 20 people.' },
+  battistero: { name: 'Baptistery', s: 3, age: 9, cost: { stone: 600 }, time: 120, hp: 3200, am: 4, ap: 10, los: 6, desc: 'Begun by Benedetto Antelami in 1196, and still being built.' },
+  vescovado: { name: "Bishop's Palace", s: 4, age: 9, cost: { stone: 500 }, time: 120, hp: 3200, am: 4, ap: 10, los: 6, gar: 10, desc: 'The bishop keeps it like a fortress. Shelters 10 people.' },
+  abbazia: { name: 'Abbey', s: 4, age: 9, cost: { stone: 400 }, time: 120, hp: 2600, am: 3, ap: 9, los: 6, desc: 'A church, its cloister and its monks.' },
+  palazzo: { name: "Podestà's Palace", s: 3, age: 9, cost: { stone: 400 }, time: 120, hp: 2600, am: 4, ap: 10, los: 6, gar: 10, desc: 'Built from 1221. A gallery links it to the city hall. Shelters 10 people.' },
+  arena: { name: 'Imperial Palace', s: 4, age: 9, cost: { stone: 600 }, time: 120, hp: 3600, am: 5, ap: 11, los: 7, gar: 15, desc: "The emperor's own palace, raised from the stones of the Roman arena. Shelters 15 people." },
+  torre: { name: 'Tower House', s: 1, age: 9, cost: { stone: 60 }, time: 40, hp: 1000, am: 3, ap: 9, los: 7, pop: 5, desc: 'A great family lives here, and trusts nobody.' },
+});
 export const BUILD_MENU = ['house', 'farm', 'mill', 'lumber', 'mine', 'barracks', 'range', 'stable', 'smithy', 'market', 'workshop', 'chapel', 'tower', 'wall', 'gate', 'hall', 'keep'];
 
 export const TECHS = {
@@ -143,9 +153,13 @@ export const SCENS = {
     desc: 'Parma razes the town now called Fidenza',
     brief: "Borgo San Donnino, today's Fidenza, shelters Parma's exiles. In 1268 Parma and its allies besieged it and had to withdraw. A year later they came back.", goal: 'Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose. Torre di Sinibaldo and Soragna send the town food, gold and soldiers: take them first, and they will send them to you.',
     razed: 'The town is levelled and its people are sent to live along the road to Parma. The cathedral still stands today.', lost: 'The podestà is dead and the army goes home. Borgo San Donnino stands.' },
-  siege: { name: 'Siege of Parma', year: '1247–48', min: 20, map: { view: 'siege', n: 84, name: 'Siege of Parma', desc: 'Hold the city against Emperor Frederick II' }, who: [{ name: 'Parma', lead: 'Gregorio da Montelongo' }, { name: 'The Empire', lead: 'Frederick II' }],
+  siege: { name: 'Siege of Parma', year: '1247–48', min: 20, map: { view: 'siege', n: 160, name: 'Siege of Parma', desc: 'Hold the city against Emperor Frederick II' }, who: [{ name: 'Parma', lead: 'Gregorio da Montelongo' }, { name: 'The Empire', lead: 'Frederick II' },
+      { name: 'Cornocchio', calm: 1, side: 0, boats: 1, col: 5, levy: [['spearman', 1], ['archer', 1]], town: ['chapel', 'mill', 'lumber', 'house', 'house', 'house', 'farm', 'farm', 'tower'], guard: [['spearman', 3], ['archer', 3]], pays: { food: 25, wood: 15 } }, // on the road to the Po
+      { name: 'San Lazzaro', calm: 1, col: 4, levy: [['mender', 1]], town: ['chapel', 'mill', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 3]], pays: { food: 35 } },
+      { name: 'San Pancrazio', calm: 1, side: 1, col: 6, levy: [['spearman', 1], ['archer', 1]], town: ['chapel', 'barracks', 'mill', 'house', 'house', 'house', 'farm', 'farm'], guard: [['spearman', 3], ['archer', 3]], pays: { food: 20, gold: 20 } },
+      { name: 'Valera', calm: 1, side: 1, col: 7, levy: [['swordsman', 1], ['spearman', 1]], town: ['chapel', 'mill', 'house', 'house', 'house', 'farm', 'farm', 'tower'], guard: [['spearman', 4], ['archer', 2]], pays: { food: 20, gold: 20 } }],
     desc: 'Hold the city against Emperor Frederick II',
-    brief: 'Parma has turned against Emperor Frederick II. He has built a whole town outside, called Vittoria, and swears to stay until the city falls. The papal legate Gregorio da Montelongo leads the defence.', goal: 'Hold out for 20 minutes, or march out and burn Vittoria. If the legate dies, you lose. Wait for your moment: Frederick loves to hunt.',
+    brief: 'Parma has turned against Emperor Frederick II. He has built a whole town outside, called Vittoria, and swears to stay until the city falls. The papal legate Gregorio da Montelongo leads the defence.', goal: 'Hold out for 20 minutes, or march out and burn Vittoria. If the legate dies, you lose. Keep Cornocchio, or the boats from the Po cannot reach you, and take the villages that feed his camp. Wait for your moment: Frederick loves to hunt.',
     razed: 'On 18 February 1248, while Frederick was out hunting, the people of Parma stormed Vittoria. They took his treasure and his crown, and he fled to Cremona.', held: 'The siege is broken and Parma is free. In 1248 its people did not wait: they stormed Vittoria while Frederick was out hunting.', lost: 'The legate is dead and the gates are open. Frederick has his victory.' },
 };
 for (const k in SCENS) Object.defineProperty(MAPS, k, { value: SCENS[k].map }); // found by name, but not listed as a land to pick

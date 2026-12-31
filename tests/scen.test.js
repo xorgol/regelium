@@ -4,6 +4,7 @@ import { newGame, step, save, load, checksum, kill, sovereignOf, findRes, apply,
 import { MAPS, isMil } from '../src/data.js';
 import { PEAK, WATER } from '../src/map.js';
 import { razed } from '../src/scen.js';
+import { inside, RING } from '../src/city.js';
 const mk = (scen, o = {}) => newGame({ scen, civ: 'landi', foes: 3, map: 'heath', diff: 'knight', seed: 3, ...o });
 test('province map: every seat has goods, room and a way to the others', () => {
   const C = ['parma', 'pallavicino', 'rossi', 'landi']; assert.deepEqual(Object.keys(MAPS).includes('siege'), false);
@@ -59,4 +60,17 @@ test('Borgo: sworn villages send men to whoever holds them', () => {
   const G = mk('borgo'), v = G.P[4], n = G.goal.n; G.P[1].ai = null; assert.ok(!v.ids.some(i => G.goal.ids.includes(i)), 'a village is not part of the town'); run(G, 920); assert.ok(v.men.length >= 2 && v.men.every(i => G.byId.get(i).o === 1));
   for (const u of G.units.slice()) if (u.o === 1 && isMil(u.t) && Math.hypot(u.x - v.start.x, u.y - v.start.y) < 14) kill(G, u); for (let i = 0; i < 6; i++) spawn(G, 0, 'swordsman', v.start.x + 5 + i % 3, v.start.y + 5 + (i >> 1)).stance = 1; run(G, 100); assert.equal(v.liege, 0); assert.equal(G.goal.n, n); assert.equal(razed(G), 0);
   run(G, 920); assert.ok(v.men.some(i => G.byId.get(i)?.o === 0)); for (let i = 0; i < 6; i++) run(G, 900); assert.ok(v.men.length <= 7, 'levy ' + v.men.length);
+});
+test('siege: Parma stands whole, every gate and bridge can be crossed, and nobody else gets in', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const G = mk('siege', { seed }), n = G.n, s = G.P[0].start, has = t => G.blds.filter(b => !b.o && b.t === t).length; for (const t of ['duomo', 'battistero', 'vescovado', 'palazzo', 'arena']) assert.equal(has(t), 1, t); assert.ok(has('house') >= 35);
+    const from = G.units.find(u => !u.o && u.t === 'settler'), go = (x, y, who = 0) => G.pather.find(from.x, from.y, { x0: x - 1, y0: y - 1, x1: x + 1, y1: y + 1 }, .75, G.pass[who], 1e6).full;
+    for (const [x, y] of [[80, 23], [57, 51], [100, 47], [80, 102], [80, 70], [94, 64]]) assert.ok(go(x, y), `${seed}: ${x},${y}`); for (const p of G.P) assert.ok(go(p.start.x + 2, p.start.y + 3), p.name);
+    assert.ok(!go(80, 110, 1), 'the palisade has no gap'); assert.ok(!G.wild.some(w => inside(w.x, w.y))); assert.ok(inside(s.x, s.y) && RING.length > 4);
+  }
+});
+test('siege: boats need Cornocchio, and the townspeople join when Frederick hunts', () => {
+  const G = mk('siege'), v = G.P[2]; G.P[1].ai = null; assert.equal(v.liege, 0); assert.equal(G.P[4].liege, 1); const at = () => { let k; G.tick = (Math.floor(G.tick / 2400) + 1) * 2400 - 3; for (let i = 0; i < 8; i++) { step(G); for (const e of G.ev) if (e.k === 'boats' || e.k === 'noboats') k = e.k; G.ev.length = 0; } return k; };
+  assert.equal(at(), 'boats'); v.liege = 1; assert.equal(at(), 'noboats'); v.liege = 0;
+  G.P[1].ai = { diff: 'squire', next: 1e9, wave: 99, every: 9, mode: 'grow', n: 0, troop: [] }; const men = () => G.units.filter(u => !u.o && isMil(u.t)).length, was = men(); G.tick = G.goal.end * .7 - 5; for (let i = 0; i < 12; i++) step(G); assert.ok(men() >= was + 15); assert.ok(G.P[1].ai.rest > G.tick / 10);
 });

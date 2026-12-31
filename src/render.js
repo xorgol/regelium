@@ -2,12 +2,12 @@ import { BLDS, UNITS, COLORS, TICK, MAPS } from './data.js';
 import { stat, center } from './sim.js';
 import { TW, TH, INK, VELLUM, LEAF, unitSprite, bldSprite, treeSprite, resSprite, peakSprite, wildSprite, carcass, stump } from './art.js';
 import { VIEWS, toGrid } from './geo.js';
-import { WATER, SAND, MEADOW, EARTH, PEAK } from './map.js';
+import { WATER, SAND, MEADOW, EARTH, PEAK, PAVE, BRIDGE } from './map.js';
 const CH = 12, LEVELS = [.75, 1, 1.5]; // ground patches: tiles a side, and how sharply they can be drawn
 const h2 = (x, y, s = 0) => { let t = Math.imul(x * 374761393 + y * 668265263 + s * 982451653 | 0, 1274126177); t ^= t >>> 13; t = Math.imul(t, 1103515245); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 export const iso = (x, y) => [(x - y) * TW / 2, (x + y) * TH / 2];
 export const uniso = (a, b) => [(a / (TW / 2) + b / (TH / 2)) / 2, (b / (TH / 2) - a / (TW / 2)) / 2];
-const FLAT = ['#aebb7c', '#bcc07a', '#c0a673', '#7fa9b3', '#d9c795', '#8f8a78'];
+const FLAT = ['#aebb7c', '#bcc07a', '#c0a673', '#7fa9b3', '#d9c795', '#8f8a78', '#d2c3a2', '#c9b48c'];
 
 export class View {
   constructor(cv, mini) { this.cv = cv; this.g = cv.getContext('2d', { alpha: false }); this.mini = mini; this.mg = mini.getContext('2d'); this.cam = { x: 0, y: 0, z: 1 }; this.fx = []; this.stumps = []; this.pings = []; this.resize(); }
@@ -50,12 +50,16 @@ export class View {
     const blob = (T, col, grow, al = 1) => { g.globalAlpha = al; g.fillStyle = col; each((a, b, x, y, t) => { if (!T.includes(t)) return; const j = h2(x, y, 5); g.beginPath(); g.ellipse(a + (j - .5) * 7, b, 35 + grow + j * 5, 18.5 + grow * .6 + j * 2.5, 0, 0, 7); g.fill(); }); g.globalAlpha = 1; };
     each((a, b, x, y) => { const j = h2(x, y, 1); if (j < .5) { g.globalAlpha = .13; g.fillStyle = j < .25 ? '#6f8547' : '#dcdc9c'; g.beginPath(); g.ellipse(a, b, 30 + j * 40, 14 + j * 18, 0, 0, 7); g.fill(); g.globalAlpha = 1; } });
     blob([PEAK], '#8e9665', 6); blob([MEADOW], '#c3c67c', 2, .75); blob([EARTH], '#b29a66', 3, .35); blob([EARTH], FLAT[2], 0); blob([SAND, WATER], '#c5b07b', 4); blob([SAND, WATER], FLAT[4], 1.5); blob([WATER], INK, 1.6); blob([WATER], FLAT[3], 0); blob([WATER], '#8db7bf', -9);
+    blob([PAVE, BRIDGE], '#a08d69', 1, .8); blob([PAVE, BRIDGE], FLAT[6], -2.5); // cobbles, then bridge decks with their parapets
+    each((a, b, x, y, t) => { if (t !== BRIDGE) return; g.fillStyle = FLAT[7]; g.beginPath(); g.moveTo(a, b - 16.5); g.lineTo(a + 32.5, b); g.lineTo(a, b + 16.5); g.lineTo(a - 32.5, b); g.closePath(); g.fill(); });
+    each((a, b, x, y, t) => { if (t !== BRIDGE) return; for (const [i, j, p, q, r, s] of [[-1, 0, 0, -16, -32, 0], [0, -1, 0, -16, 32, 0], [1, 0, 32, 0, 0, 16], [0, 1, -32, 0, 0, 16]]) { const X = x + i, Y = y + j, o = X >= 0 && Y >= 0 && X < n && Y < n ? G.ter[Y * n + X] : 0; if (o !== WATER && o !== SAND) continue; for (const [w, c, z] of [[7.5, INK, 3], [5, '#e6dcc6', 3], [1.2, '#a89a80', 0]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(a + p, b + q - z); g.lineTo(a + r, b + s - z); g.stroke(); } } });
     g.lineCap = 'round'; g.strokeStyle = INK;
     each((a, b, x, y, t) => {
       const j = h2(x, y, 2), k2 = h2(x, y, 3), px = a + (k2 - .5) * 36, py = b + (j - .5) * 14;
       if (t === WATER) { if (j < .45) { g.globalAlpha = .4; g.lineWidth = 1; g.beginPath(); g.arc(px - 5, py, 5, .4, 2.7); g.arc(px + 5, py, 5, .4, 2.7); g.stroke(); g.globalAlpha = 1; } return; }
       if (t < 2 && j < .42) { g.globalAlpha = .5; g.lineWidth = 1; g.strokeStyle = '#4e5e2f'; g.beginPath(); for (const d of [-3, 0, 3]) { g.moveTo(px + d * .5, py); g.lineTo(px + d, py - 5 - (d ? 0 : 2)); } g.stroke(); g.globalAlpha = 1; g.strokeStyle = INK; }
       if (t === MEADOW && k2 < .3) for (let i = 0; i < 3; i++) { g.fillStyle = ['#c93a22', '#fbf3da', '#2d55b0', '#e3b23c'][(j * 40 | 0) % 4]; g.beginPath(); g.arc(a - 12 + i * 11, b + (h2(x, y, i + 9) - .5) * 16, 1.7, 0, 7); g.fill(); g.lineWidth = .5; g.stroke(); }
+      if (t === PAVE || t === BRIDGE) { g.globalAlpha = .3; g.lineWidth = .9; g.beginPath(); for (let i = 0; i < 4; i++) { const u = a - 18 + (h2(x, y, i + 20) * 36), w = b - 7 + h2(x, y, i + 30) * 14; g.moveTo(u + 4, w); g.arc(u, w, 4, 0, 3.1, true); } g.stroke(); g.globalAlpha = 1; }
       if (t === EARTH && j < .3) { g.globalAlpha = .4; g.lineWidth = 1; g.beginPath(); g.arc(px, py, 2.2, 3.1, 6.2); g.stroke(); g.globalAlpha = 1; }
     });
     return c;
@@ -111,7 +115,7 @@ export class View {
       } else if (e.b) {
         const b = e.b, m = stat(G, b).hp, sel = ui.sel.has(b.id), P = G.P[b.o], dim = !all && b.o !== G.human && !G.vis[(b.y + (b.s >> 1)) * n + b.x + (b.s >> 1)];
         if (sel) { const q = [[0, 0], [b.s, 0], [b.s, b.s], [0, b.s]].map(p => iso(b.x + p[0], b.y + p[1])); g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.6; g.strokeStyle = '#fff6d8'; g.stroke(); }
-        const [a, y] = iso(b.x, b.y); if (dim) g.globalAlpha = .45; put(bldSprite(b.t, P.col, b.done ? 3 : Math.min(2, b.prog * 3 | 0)), a, y); g.globalAlpha = 1;
+        const [a, y] = iso(b.x, b.y); if (dim) g.globalAlpha = .45; put(bldSprite(b.look || b.t, P.col, b.done ? 3 : Math.min(2, b.prog * 3 | 0)), a, y); g.globalAlpha = 1;
         if (b.done && b.hp < m * .6 && !dim && b.t !== 'wall') for (let i = 0; i < (b.hp < m * .3 ? 4 : 2) * (b.s > 2 ? 1.5 : 1); i++) this.flame(e.a + (h2(b.id, i) - .5) * b.s * 34, e.y - 14 - h2(b.id, i, 4) * b.s * 14, now + i * 210, .7 + b.s * .16);
         if (sel || (b.hp < m && G.tick - (b.hurt || -99) < 60) || !b.done) over.push([e.a, y - (b.s > 3 ? 90 : 46), b.done ? b.hp / m : b.prog, b.s * 15, !b.done]);
         if (b.gar.length && b.o === G.human) over.push([e.a, y - (b.s > 3 ? 102 : 58), -b.gar.length]);
