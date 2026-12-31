@@ -169,8 +169,6 @@ export default {
   "Villages: {n}": "Paéz: {n}",
   "Fallen": "Cascäda",
   "{n} marches on {m}": "{n} al va contra {m}",
-  "{n} minutes into this war. Matches you watch are not saved.": "{n} minud ed guèra. Il partìdi ch'at guärd i n'én miga salvädi.",
-  "Stop watching": "Smétta äd guardär",
   "Nobody is left": "N'è restè nisón",
   "Watch another": "Guärdon n'ätra",
   "Watch the computer play": "Guärda zugär al computer",
@@ -199,4 +197,9 @@ export default {
   "Malaspina of Lunigiana": "Malaspén'na äd Lunigiana",
   "Settlers and infantry walk 10% faster. Stone gathered 20% faster.": "Paizan e fanteria i camén'non 10% pu zvèlt. Prédi tòti su 20% pu zvèlt.",
   "Lords beyond the Cisa pass. Spinetta was war captain of Parma against the Da Correggio in 1317.": "Sgnór da d'là dal pas dla Ciza. Spinetta l'é stè capitani 'd guèra äd Pärma contra i Da Corèz dal 1317.",
+  "This match was opened in another window.": "Cla partìda chì l'é städa verta in n'ätra fnéstra.",
+  "Returning to your match.": "As torna a la to partìda.",
+  "Rejoin the shared match": "Torna ìnt la partìda in compagnìa",
+  "Continue watching": "Va avanti a guardär",
+  "{n} minutes into this war. Progress is saved.": "{n} minud ed guèra. La partìda l'é salväda.",
 };

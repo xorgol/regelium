@@ -6,9 +6,10 @@ import * as Snd from './audio.js';
 import { Host, Guest, cleanName, cleanCode } from './net.js';
 import { tr, setLang, guessLang, lang, LANGS } from './i18n.js';
 import { arms, iconURL, bldSprite, unitSprite, treeSprite } from './art.js';
-const $ = s => document.querySelector(s), KEY = 'oathkeep.save', scr = $('#screen');
+const $ = s => document.querySelector(s), KEY = 'oathkeep.save', WATCH = 'oathkeep.watch', ROOM = 'oathkeep.room', TAB = 'oathkeep.tab', scr = $('#screen');
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch { } } };
-let G = null, running = false, speed = 1, acc = 0, last = 0, lastUI = 0, lastFog = 0, installEvt = null, lock = null, ended = false, net = null, room = null, invite = cleanCode(new URLSearchParams(location.search).get('join')), nick = '';
+const tab = { get() { try { return JSON.parse(sessionStorage.getItem(TAB)); } catch { return null; } }, set(m) { try { sessionStorage.setItem(TAB, JSON.stringify(m)); } catch { } }, del() { try { sessionStorage.removeItem(TAB); } catch { } } };
+let bye = false, was = null, G = null, running = false, speed = 1, acc = 0, last = 0, lastUI = 0, lastFog = 0, installEvt = null, lock = null, ended = false, net = null, room = null, invite = cleanCode(new URLSearchParams(location.search).get('join')), nick = '';
 let opt = { civ: 'landi', foes: 1, diff: 'squire', map: 'greenwood', scen: '' }; try { opt = { ...opt, ...JSON.parse(store.get('oathkeep.opt') || '{}') }; const s = JSON.parse(store.get('oathkeep.snd') || '{}'); Object.assign(Snd.prefs, s); if (!CIVS[opt.civ]) opt.civ = 'parma'; if (!Object.keys(MAPS).includes(opt.map)) opt.map = 'greenwood'; if (!SCENS[opt.scen]) opt.scen = ''; speed = +store.get('oathkeep.speed') || 1; nick = cleanName(store.get('oathkeep.nick')); } catch { }
 
 setLang(store.get('oathkeep.lang') || guessLang(navigator.languages));
@@ -17,9 +18,22 @@ const layout = () => { const p = $('#panel'), b = $('#bar'), el = !b.hidden ? b 
 const ui = new UI(view, { pause, layout, online: () => !!net, act: c => (net ? net.act(c) : Sim.apply(G, G.human, c)) });
 const onResize = () => { view.resize(); layout(); if (!G) hero(); }; addEventListener('resize', onResize); new ResizeObserver(onResize).observe($('#map'));
 
-function save() { if (G && !net && !G.over && G.human >= 0) store.set(KEY, Sim.save(G)); }
+// This tab remembers what it is showing, so a refresh returns to it. The match
+// itself, or the seat in a shared one, is in local storage and outlives the tab.
+function save() {
+  if (G?.over || (!G && !room)) return; const at = net?.keep(); if (net && !at) return; if (!net) store.set(G.human < 0 ? WATCH : KEY, Sim.save(G)); else store.set(ROOM, JSON.stringify({ k: net.host ? 'host' : 'guest', t: Date.now(), game: !!G, at }));
+  tab.set({ k: !net ? (G.human < 0 ? 'watch' : 'solo') : net.host ? 'host' : 'guest', at, paused: !!G && !running, ...(G && { cam: { x: view.cam.x, y: view.cam.y, z: view.cam.z }, film: ui.film, speed: ui.speed }) });
+}
+function lastRoom() { try { const m = JSON.parse(store.get(ROOM)); return m?.at?.code && m.game && Date.now() - m.t < 6e5 ? m : null; } catch { return null; } } // the relay holds a room for ten minutes
+function look(m) { if (!m?.cam) return; Object.assign(view.cam, m.cam); ui.glide = null; if (G.human < 0) { ui.film = m.film; ui.speed = m.speed || 1; } }
+function reopen(m) {
+  try {
+    if (m.k === 'solo' || m.k === 'watch') { const s = store.get(m.k === 'solo' ? KEY : WATCH); if (!s) return false; begin(Sim.load(s)); look(m); if (m.paused) { running = false; pauseMenu(); } return true; }
+    was = m; $('#hud').hidden = true; if (m.k === 'host') { net = Host.back(netHooks, m.at); net.online(); net.reopen(); } else { card(`<h2>${tr('Joining…')}</h2><p>${tr('Returning to your match.')}</p><button class="big alt" data-a="home">${tr('Cancel')}</button>`); net = new Guest(netHooks, { name: m.at.name }, m.at); net.online(m.at.code); } return true;
+  } catch (err) { console.error(err); net?.leave(); net = null; if (m.k === 'solo') store.del(KEY); if (m.k === 'watch') store.del(WATCH); return false; }
+}
 async function awake(on) { try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch { } }
-function begin(g) { G = g; ended = false; scr.innerHTML = ''; $('#hud').hidden = false; view.resize(); view.attach(G); ui.attach(G); const s = G.P[Math.max(0, G.human)].start; fallen = false; view.cam.z = innerWidth < 700 ? .8 : 1; layout(); view.look(s.x, s.y); running = true; acc = 0; last = performance.now(); awake(true); }
+function begin(g) { G = g; ended = false; scr.innerHTML = ''; $('#hud').hidden = false; view.resize(); view.attach(G); ui.attach(G); const s = G.P[Math.max(0, G.human)].start; fallen = false; view.cam.z = innerWidth < 700 ? .8 : 1; layout(); view.look(s.x, s.y); running = true; acc = 0; last = performance.now(); awake(true); save(); }
 let fallen = false, fallAt = null;
 function start() { store.set('oathkeep.opt', JSON.stringify(opt)); store.del(KEY); begin(Sim.newGame({ ...opt, seed: (Math.random() * 2 ** 31) | 0 })); const s = SCENS[opt.scen]; if (s) { running = false; return card(`<p class="note">${s.year}</p><h2>${s.name}</h2><p>${s.brief}</p><p><b>${s.goal}</b></p><button class="big" data-a="resume">${tr('To arms')}</button>`); } ui.toast(tr('{r} rules {n}. Protect your lord.', { r: G.P[0].ruler, n: G.P[0].name }), 'good'); }
 function watch() { store.set('oathkeep.opt', JSON.stringify(opt)); begin(Sim.newGame({ ...opt, spectate: true, seed: (Math.random() * 2 ** 31) | 0 })); view.cam.z = innerWidth < 700 ? .62 : .85; view.look(G.P[0].start.x, G.P[0].start.y); ui.toast(tr('The camera follows the fighting until you move it. Tap a shield to visit a power.')); }
@@ -53,10 +67,10 @@ function loop(now) {
   if (net) { if (running && !G.over) net.pump(dt); if (!G) return; } else if (running && !G.over) { acc += dt * (G.human < 0 ? ui.speed : speed); let k = 0; while (acc >= TICK && k++ < (G.human < 0 ? 12 : 6)) { for (const l of [G.units, G.wild]) for (const u of l) { u._x = u.x; u._y = u.y; } Sim.step(G); acc -= TICK; } if (acc > TICK) acc = 0; if (G.ev.length) events(); }
   if (now - lastFog > 100) { lastFog = now; view.fogStep(); if ((view.mt = !view.mt)) view.miniStep(); } ui.frame(dt); if (now - lastUI > 200) { lastUI = now; ui.refresh(); }
   view.draw(ui, running ? Math.min(1, net ? net.alpha : acc / TICK) : 1, now); view.drawMini(now);
-  if (G.over && !ended) { ended = true; netWait([], 0); if (!net && G.human >= 0) store.del(KEY); awake(false); ui.select([]); setTimeout(endScreen, 2200); }
+  if (G.over && !ended) { ended = true; netWait([], 0); tab.del(); store.del(net ? ROOM : G.human < 0 ? WATCH : KEY); awake(false); ui.select([]); setTimeout(endScreen, 2200); }
 }
-requestAnimationFrame(loop); setInterval(() => { if (running) save(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { Snd.suspend(); if (running && G && !G.over && !net) pause(); } else Snd.resume(); }); addEventListener('pagehide', save);
+requestAnimationFrame(loop); setInterval(() => { if (running || room) save(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { Snd.suspend(); if (running && G && !G.over) { if (!net) { if (!bye) pause(); } else save(); } } else Snd.resume(); }); addEventListener('pagehide', () => { save(); bye = true; }); addEventListener('pageshow', () => { bye = false; });
 addEventListener('pointerdown', Snd.unlock); addEventListener('pointerup', Snd.unlock); addEventListener('keydown', Snd.unlock);
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
 
@@ -72,9 +86,9 @@ const seg = (k, o) => `<div class="seg" data-k="${k}">${o.map(([v, l]) => `<butt
 const langSeg = () => `<fieldset><legend>${tr('Language')}</legend><div class="seg">${Object.entries(LANGS).map(([k, v]) => `<button data-lang="${k}" lang="${k === 'pr' ? 'egl' : k}" aria-pressed="${k === lang}">${v}</button>`).join('')}</div></fieldset>`;
 function changeLang(l) { setLang(l); store.set('oathkeep.lang', lang); ui.labels(); if (!G) return title(); for (const p of G.P) Sim.nameOf(G, p); ui.goalKey = ''; ui.sig = ui.coachKey = ''; ui.refresh(true); net ? netMenu() : pauseMenu(); }
 function title() {
-  leaveNet(); G = null; running = false; $('#hud').hidden = true; const has = !!store.get(KEY), c = CIVS[opt.civ], sa = matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || navigator.standalone;
+  leaveNet(); tab.del(); G = null; running = false; $('#hud').hidden = true; const has = !!store.get(KEY), seen = !!store.get(WATCH), back = lastRoom(), c = CIVS[opt.civ], sa = matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || navigator.standalone;
   scr.innerHTML = `<div class="page"><canvas class="hero" aria-hidden="true"></canvas><h1>Regelium</h1><p class="sub">${tr('Rival powers fight for the lands of Parma. Guard your lord, topple theirs.')}</p>
-  ${has ? `<button class="big" data-a="cont">${tr('Continue your reign')}</button>` : ''}
+  ${back ? `<button class="big" data-a="rejoin">${tr('Rejoin the shared match')}</button>` : ''}${has ? `<button class="big ${back ? 'alt' : ''}" data-a="cont">${tr('Continue your reign')}</button>` : ''}${seen ? `<button class="big alt" data-a="contwatch">${tr('Continue watching')}</button>` : ''}
   <fieldset><legend>${tr('Battle')}</legend>${seg('scen', [['', tr('Free match')], ...Object.entries(SCENS).map(([k, v]) => [k, v.name])])}<p class="note">${opt.scen ? `${SCENS[opt.scen].desc}, ${SCENS[opt.scen].year}.` : tr('Pick your realm, your rivals and the land.')}</p></fieldset>
   ${opt.scen ? '' : `<fieldset><legend>${tr('Your realm')}</legend><div class="realms">${Object.entries(CIVS).map(([k, v]) => `<button data-civ="${k}" aria-pressed="${k === opt.civ}"><img alt="" src="${arms(k)}">${v.name}</button>`).join('')}</div><p class="note"><b>${c.ruler}, ${c.full}.</b> ${c.lore}<br>${c.perk} ${tr('Elite troop: {x}.', { x: UNITS[c.uu].name })}</p></fieldset>
   <fieldset><legend>${tr('Rivals')}</legend>${seg('foes', [[1, tr('One')], [2, tr('Two')], [3, tr('Three')]])}</fieldset>`}
@@ -85,20 +99,20 @@ function title() {
 }
 // ---------- playing with friends ----------
 const netHooks = {
-  lobby(s) { room = s; if (!G) lobby(); }, start(g) { room = null; begin(g); store.del('oathkeep.room'); ui.toast(tr('{r} rules {n}. Protect your lord.', { r: g.P[g.human].ruler, n: CIVS[g.P[g.human].civ].name }), 'good'); },
+  lobby(s) { const first = !room; room = s; if (!G) lobby(); if (first || net?.host) save(); }, start(g) { room = null; begin(g); const m = was; was = null; if (m?.cam) return look(m); ui.toast(tr('{r} rules {n}. Protect your lord.', { r: g.P[g.human].ruler, n: CIVS[g.P[g.human].civ].name }), 'good'); },
   swap(g) { G = g; view.G = g; ui.G = g; ui.sig = ''; }, before() { for (const l of [G.units, G.wild]) for (const u of l) { u._x = u.x; u._y = u.y; } }, after() { if (net) { G = net.G; if (G.ev.length) events(); } },
-  wait: (who, ms) => netWait(who, ms), error(text) { net = null; room = null; card(`<h2>${tr('No match yet')}</h2><p>${tr(text)}</p><button class="big" data-a="friends">${tr('Try again')}</button><button class="big alt" data-a="home">${tr('Main menu')}</button>`); },
+  wait: (who, ms) => netWait(who, ms), error(text) { net = null; room = null; was = null; tab.del(); if (!/^Could not|^Lost|^Cannot/.test(text)) store.del(ROOM); card(`<h2>${tr('No match yet')}</h2><p>${tr(text)}</p><button class="big" data-a="friends">${tr('Try again')}</button><button class="big alt" data-a="home">${tr('Main menu')}</button>`); },
   end(why, g) { // everyone holds the full match, so it can carry on alone
-    net = null; netWait([], 0); running = false; const alone = g && !g.over && g.P[g.human].alive; ended = true; card(`<h2>${tr('Match interrupted')}</h2><p>${tr(why)}</p>${alone ? `<button class="big" data-a="alone">${tr('Play on against the computer')}</button>` : ''}<button class="big ${alone ? 'alt' : ''}" data-a="home">${tr('Main menu')}</button>`); },
+    net = null; netWait([], 0); running = false; tab.del(); if (!/^Lost|^Cannot|another window/.test(why)) store.del(ROOM); const alone = g && !g.over && g.P[g.human].alive; ended = true; card(`<h2>${tr('Match interrupted')}</h2><p>${tr(why)}</p>${alone ? `<button class="big" data-a="alone">${tr('Play on against the computer')}</button>` : ''}<button class="big ${alone ? 'alt' : ''}" data-a="home">${tr('Main menu')}</button>`); },
 };
 let waitKey = '';
 function netWait(who, ms) {
   const el = $('#net'), key = who.join() + (net?.host && ms > 5000), back = who[0] === 'Reconnecting to the host'; if (key === waitKey) return; waitKey = key; el.hidden = !who.length; el.textContent = who.length ? (back ? tr('Reconnecting to the host') : tr('Waiting for {x}', { x: who.join(tr(' and ')) })) + '…' : '';
   if (who.length && net?.host && ms > 5000) { const b = document.createElement('button'); b.textContent = tr('Let the computer take over'); b.onclick = () => net.replaceMissing(); el.append(b); }
 }
-function leaveNet() { net?.leave(); net = null; room = null; netWait([], 0); }
+function leaveNet() { if (net) store.del(ROOM); net?.leave(); net = null; was = null; room = null; netWait([], 0); }
 function friends(msg = '') {
-  leaveNet(); G = null; running = false; $('#hud').hidden = true;
+  leaveNet(); tab.del(); G = null; running = false; $('#hud').hidden = true;
   scr.innerHTML = `<div class="page"><h1>${tr('Friends')}</h1><p class="sub">${tr('Two to four players, each on their own device. Last lord standing wins.')}</p><label for="nick">${tr('Your name')}</label><input class="field" id="nick" maxlength="14" autocomplete="off" value="${nick}">
   <label for="codein">${tr('Room code')}</label><input class="field codein" id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${invite}"><p class="note">${tr(msg || 'Ask your friend for the five characters on their screen.')}</p><button class="big ${invite ? '' : 'alt'}" data-a="join">${tr('Join their room')}</button><button class="big ${invite ? 'alt' : ''}" data-a="host">${tr('Open a new room')}</button><button class="big alt" data-a="home">${tr('Back')}</button></div>`; scr.scrollTop = 0;
 }
@@ -119,8 +133,8 @@ function netMenu() {
 function fallenCard() { if (net && G && !G.over && fallen) card(`<h2>${tr('{r} has fallen', { r: G.P[G.human].ruler })}</h2><p>${tr('Your realm is gone, but the match goes on.')}</p><button class="big" data-a="close">${tr('Watch the rest')}</button><button class="big alt" data-a="netleave">${tr('Leave the match')}</button>`); }
 function card(html) { scr.innerHTML = `<div class="veil"><div class="card">${html}</div></div>`; }
 function pauseMenu() {
-  if (G.human < 0) return card(`<h2>${tr('Paused')}</h2><p>${tr('{n} minutes into this war. Matches you watch are not saved.', { n: Math.floor(G.tick / 600) })}</p><button class="big" data-a="resume">${tr('Resume')}</button>
-  <div class="row"><button class="big alt" data-a="sfx">${tr(Snd.prefs.sfx ? 'Effects: on' : 'Effects: off')}</button><button class="big alt" data-a="music">${tr(Snd.prefs.music ? 'Music: on' : 'Music: off')}</button></div><button class="big alt" data-a="help">${tr('How to play')}</button><button class="big alt" data-a="quit">${tr('Stop watching')}</button>${langSeg()}`);
+  if (G.human < 0) return card(`<h2>${tr('Paused')}</h2><p>${tr('{n} minutes into this war. Progress is saved.', { n: Math.floor(G.tick / 600) })}</p><button class="big" data-a="resume">${tr('Resume')}</button>
+  <div class="row"><button class="big alt" data-a="sfx">${tr(Snd.prefs.sfx ? 'Effects: on' : 'Effects: off')}</button><button class="big alt" data-a="music">${tr(Snd.prefs.music ? 'Music: on' : 'Music: off')}</button></div><button class="big alt" data-a="help">${tr('How to play')}</button><button class="big alt" data-a="quit">${tr('Save and quit')}</button>${langSeg()}`);
   card(`<h2>${tr('Paused')}</h2><p>${tr('{n} minutes into your reign. Progress is saved.', { n: Math.floor(G.tick / 600) })}</p><button class="big" data-a="resume">${tr('Resume')}</button><fieldset><legend>${tr('Speed')}</legend><div class="seg" data-k="speed">${[[.75, tr('Slow')], [1, tr('Normal')], [1.5, tr('Fast')], [2.5, tr('Rush')]].map(([v, l]) => `<button data-v="${v}" aria-pressed="${speed === v}">${l}</button>`).join('')}</div></fieldset>
   <div class="row"><button class="big alt" data-a="sfx">${tr(Snd.prefs.sfx ? 'Effects: on' : 'Effects: off')}</button><button class="big alt" data-a="music">${tr(Snd.prefs.music ? 'Music: on' : 'Music: off')}</button></div><div class="row"><button class="big alt" data-a="help">${tr('How to play')}</button><button class="big alt" data-a="quit">${tr('Save and quit')}</button></div><button class="big alt" data-a="resign">${tr('Abdicate')}</button>${langSeg()}`);
 }
@@ -158,12 +172,12 @@ scr.addEventListener('click', e => {
     join() { const code = cleanCode($('#codein').value), name = readName(); invite = ''; if (location.search) history.replaceState(null, '', location.pathname); if (code.length !== 5) { $('.page .note').textContent = tr('A room code has five characters.'); return $('#codein').focus(); } net = new Guest(netHooks, { name }); card(`<h2>${tr('Joining…')}</h2><p>${tr('Looking for the room.')}</p><button class="big alt" data-a="friends">${tr('Cancel')}</button>`); net.online(code); },
     alone() { for (const p of G.P) if (p.i !== G.human) Sim.takeover(G, p.i, true); ended = false; resumeGame(); },
     start, watch, again: start, resume: resumeGame, help, install, home: title, view: () => { scr.innerHTML = ''; }, back: () => (G ? menu() : title()), quit: () => { save(); title(); },
-    cont() { try { begin(Sim.load(store.get(KEY))); } catch (err) { console.error(err); store.del(KEY); title(); } }, sfx() { Snd.prefs.sfx = !Snd.prefs.sfx; snd(); menu(); }, music() { Snd.setMusic(!Snd.prefs.music); snd(); menu(); },
-    resign() { if (b.dataset.sure) { if (net) { scr.innerHTML = ''; return ui.act({ t: 'resign' }); } resumeGame(); Sim.kill(G, Sim.sovereignOf(G, 0)); events(); } else { b.dataset.sure = 1; b.textContent = tr('Tap again to end your reign'); } },
+    cont() { if (!reopen({ k: 'solo' })) title(); }, contwatch() { if (!reopen({ k: 'watch' })) title(); }, rejoin() { const m = lastRoom(); if (!m || !reopen(m)) title(); }, sfx() { Snd.prefs.sfx = !Snd.prefs.sfx; snd(); menu(); }, music() { Snd.setMusic(!Snd.prefs.music); snd(); menu(); },
+    resign() { if (b.dataset.sure) { if (net) { scr.innerHTML = ''; return ui.act({ t: 'resign' }); } resumeGame(); Sim.kill(G, Sim.sovereignOf(G, G.human)); events(); } else { b.dataset.sure = 1; b.textContent = tr('Tap again to end your reign'); } },
   })[b.dataset.a]?.();
 });
 $('#menuBtn').addEventListener('click', () => { if (G?.over) endScreen(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
-title(); if (invite) friends('Your friend sent you this code. Tap join.');
+const here = tab.get(); if (invite || !here || !reopen(here)) title(); if (invite) friends('Your friend sent you this code. Tap join.');
 if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__ok = { get G() { return G; }, get net() { return net; }, view, ui, Sim, begin, set speed(v) { speed = v; } }; // debugging handle, local only

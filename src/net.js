@@ -36,10 +36,17 @@ class Link { // messages to and from one player, with long ones split up
 // hooks: lobby(state), start(G), swap(G), before(), after(), wait(list), end(reason), error(text)
 export class Host {
   constructor(hooks, me, opt) { this.h = hooks; this.host = true; this.slots = [{ name: me.name, civ: me.civ, me: true, on: true }]; this.opt = { map: opt.map, diff: opt.diff, ais: 0 }; this.queue = []; this.phase = 'lobby'; this.epoch = 0; }
-  online() { this.links = new Map(); this.live = false; this.code = rand(5); this.key = rand(24); this.dial(); this.to = setTimeout(() => this.fail(), 12000); }
-  fail() { if (!this.live && !this.dead) { this.leave(); this.h.error('Cannot reach the matching service. Check your connection.'); } }
+  // what a refreshed page needs to go on hosting the same room
+  keep() { return this.live && !this.dead ? { code: this.code, key: this.key, opt: this.opt, epoch: this.epoch, slots: this.slots.map(({ name, civ, token, ai, left }) => ({ name, civ, token, ai, left })), s: this.phase === 'game' ? save(this.G) : '' } : null; }
+  static back(hooks, m) { const h = new Host(hooks, m.slots[0], m.opt); h.opt.ais = m.opt.ais; h.code = m.code; h.key = m.key; h.again = m; return h; }
+  reopen() { // in the lobby guests say hello afresh; in a match they are known by their tokens
+    const m = this.again; if (m.s) { this.slots = m.slots.map((s, i) => ({ ...s, me: !i, on: !i })); this.G = load(m.s); setLocal(this.G, 0); this.epoch = m.epoch + 100; this.sums = new Map(); this.phase = 'game'; for (const s of this.slots) s.ack = this.G.tick; this.h.start(this.G); } else this.h.lobby(this.view(0));
+  }
+  online() { this.links = new Map(); this.live = false; this.code ||= rand(5); this.key ||= rand(24); this.dial(); this.to = setTimeout(() => this.fail(), 12000); }
+  fail() { if (!this.live && !this.dead) this.quit('Cannot reach the matching service. Check your connection.'); }
+  quit(why) { const G = this.phase === 'game' && this.G; this.leave(); if (G) this.h.end(why, G); else this.h.error(why); }
   dial() { // the relay keeps the room open while the host is away, so just call again
-    if (this.dead) return; this.sock = new Sock(`/room/${this.code}?as=host&key=${this.key}`, { data: d => this.frame(d), down: code => { if (this.dead) return; if (code === 4001 && !this.live) { this.code = rand(5); return this.dial(); } this.re = setTimeout(() => this.dial(), 1500); } });
+    if (this.dead) return; this.sock = new Sock(`/room/${this.code}?as=host&key=${this.key}`, { data: d => this.frame(d), down: code => { if (this.dead) return; if (code === 4000) { this.sock = null; return this.quit('This match was opened in another window.'); } if (code === 4001 && !this.live) { if (this.again) return this.quit('There is no open room with that code.'); this.code = rand(5); return this.dial(); } this.re = setTimeout(() => this.dial(), 1500); } });
   }
   frame(d) {
     const c = d[0]; if (c === '+') return this.join(d.slice(1)); if (c === '-') return this.links.get(d.slice(1))?.close(true);
@@ -54,7 +61,7 @@ export class Host {
     let s = l.slot;
     if (m.k === 'hello' && !s) {
       const no = why => { l.send({ k: 'no', why }); setTimeout(() => l.close(), 500); }; if (m.build !== BUILD) return no('You are on different versions of the game. Both close it, reopen it while online, and try again.'); const token = String(m.token).slice(0, 40);
-      s = this.slots.find(z => !z.me && z.token === token); if (s) { const old = s.link; s.link = null; if (old && old !== l) { old.slot = null; old.close(); } }
+      s = this.slots.find(z => !z.me && z.token === token); if (s) { const old = s.link; s.link = null; if (old && old !== l) { old.slot = null; old.send({ k: 'no', why: 'This match was opened in another window.' }); setTimeout(() => old.close(), 500); } }
       else { if (this.phase !== 'lobby') return no('That match has already started.'); if (this.slots.length >= 4) return no('That room is full.'); s = { token, civ: this.freeCiv() }; this.slots.push(s); }
       s.name = cleanName(m.name) || 'Guest'; s.link = l; s.on = true; l.slot = s; if (this.phase === 'game') { if (s.ai) { s.ai = false; this.queue.push([this.slots.indexOf(s), { t: 'ai', on: false }, 1]); } this.resync(); } else this.push(); return;
     } if (!s) return;
@@ -96,7 +103,8 @@ function run(G, cmds) { for (const [pi, c, sys] of cmds) { try { if (sys) takeov
 
 // ---------- guest ----------
 export class Guest {
-  constructor(hooks, me) { this.h = hooks; this.me = me; this.token = rand(16); this.phase = 'joining'; this.buf = []; this.acc = 0; this.tries = 0; }
+  constructor(hooks, me, again) { this.h = hooks; this.me = me; this.again = again; this.token = again?.token || rand(16); this.phase = 'joining'; this.buf = []; this.acc = 0; this.tries = 0; }
+  keep() { return this.phase !== 'joining' && !this.dead ? { code: this.code, token: this.token, name: this.me.name } : null; }
   online(code) {
     if (this.dead) return; this.code = code; const k = this.sock = new Sock(`/room/${code}?as=guest`, { data: d => this.frame(d), down: c => { if (this.sock !== k) return; clearTimeout(this.to); this.why = c; if (this.link) this.link.close(true); else this.lost(); } });
     clearTimeout(this.to); this.to = setTimeout(() => { if (!this.link) k.down(0); }, 20000);
@@ -110,13 +118,13 @@ export class Guest {
   lost() {
     if (this.dead) return; const why = this.why; this.why = 0;
     if (why === 4010) return this.recv({ k: 'end' }); if (why === 4004 || why === 4003) { if (this.phase === 'game') return this.over('The host has left the match.'); this.leave(); return this.h.error(why === 4003 ? 'That room is full.' : 'There is no open room with that code.'); }
-    if (this.phase === 'joining') { this.leave(); return this.h.error('Could not connect. Check your internet connection and try again.'); }
+    if (this.phase === 'joining' && !this.again) { this.leave(); return this.h.error('Could not connect. Check your internet connection and try again.'); }
     if (this.tries++ > 14) { if (this.phase === 'game') return this.over('Lost the connection to the host.'); this.leave(); return this.h.error('Lost the connection to the host.'); } this.h.wait(['Reconnecting to the host'], 0); clearTimeout(this.rt); this.rt = setTimeout(() => this.online(this.code), 2500);
   }
   over(why) { if (this.dead) return; this.leave(); this.h.end(why, this.G); }
   recv(m) {
     if (this.dead) return;
-    if (m.k === 'no') { this.leave(); return this.h.error(String(m.why).slice(0, 200)); }
+    if (m.k === 'no') { if (this.phase === 'game') return this.over(String(m.why).slice(0, 200)); this.leave(); return this.h.error(String(m.why).slice(0, 200)); }
     if (m.k === 'end') { if (this.phase === 'game') { if (this.G?.over) return this.leave(); return this.over('The host has left the match.'); } this.leave(); return this.h.error('The host closed the room.'); }
     if (m.k === 'lobby' && this.phase !== 'game') { if (!Array.isArray(m.players)) return; this.phase = 'lobby'; this.tries = 0; this.h.lobby({ ...m, map: Object.hasOwn(MAPS, m.map) ? m.map : 'heath', diff: Object.hasOwn(DIFFS, m.diff) ? m.diff : 'knight', ais: m.ais | 0, code: this.code, live: true, players: m.players.slice(0, 4).filter(p => Object.hasOwn(CIVS, p?.civ)).map(p => ({ name: cleanName(p.name), civ: p.civ })) }); }
     if (m.k === 'snap') {

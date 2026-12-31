@@ -164,8 +164,6 @@ export default {
   "Villages: {n}": "Villaggi: {n}",
   "Fallen": "Caduta",
   "{n} marches on {m}": "{n} marcia contro {m}",
-  "{n} minutes into this war. Matches you watch are not saved.": "{n} minuti di guerra. Le partite che guardi non vengono salvate.",
-  "Stop watching": "Smetti di guardare",
   "Nobody is left": "Non è rimasto nessuno",
   "Watch another": "Guardane un'altra",
   "Watch the computer play": "Guarda giocare il computer",
@@ -194,4 +192,9 @@ export default {
   "Malaspina of Lunigiana": "Malaspina di Lunigiana",
   "Settlers and infantry walk 10% faster. Stone gathered 20% faster.": "Coloni e fanteria camminano 10% più in fretta. Pietra raccolta 20% più in fretta.",
   "Lords beyond the Cisa pass. Spinetta was war captain of Parma against the Da Correggio in 1317.": "Signori oltre il passo della Cisa. Spinetta fu capitano di guerra di Parma contro i Da Correggio nel 1317.",
+  "This match was opened in another window.": "Questa partita è stata aperta in un'altra finestra.",
+  "Returning to your match.": "Si torna alla tua partita.",
+  "Rejoin the shared match": "Rientra nella partita condivisa",
+  "Continue watching": "Continua a guardare",
+  "{n} minutes into this war. Progress is saved.": "{n} minuti di guerra. La partita è salvata.",
 };

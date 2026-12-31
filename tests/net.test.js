@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Host, Guest, cleanName, BUILD } from '../src/net.js';
-import { checksum, sovereignOf } from '../src/sim.js';
+import { checksum, sovereignOf, newGame, step, save, load } from '../src/sim.js';
 
 // in-memory stand-in for the WebRTC link: JSON over an ordered queue with delay
 function wire(host, guest, net) {
@@ -13,7 +13,7 @@ function room(k, opt = {}) {
   const net = Object.assign([], { t: 0, n: 0 }), log = [], hooks = i => ({ lobby: s => log[i].lobby = s, start: () => log[i].start = true, swap: () => log[i].swaps++, before() { }, after() { }, wait: w => log[i].wait = w, end: w => log[i].end = w, error: w => log[i].error = w });
   for (let i = 0; i <= k; i++) log.push({ swaps: 0 }); const host = new Host(hooks(0), { name: 'Host', civ: 'landi' }, { map: 'heath', diff: 'knight', ...opt }), guests = [];
   for (let i = 1; i <= k; i++) { const g = new Guest(hooks(i), { name: 'G' + i }); g.online = () => { }; guests.push(g); wire(host, g, net); }
-  const run = n => { for (let i = 0; i < n; i++) { host.pump(.1); for (const g of guests) if (g.phase === 'game' && !g.dead) g.pump(.1); flush(net); } }; for (let i = 0; i < 6; i++) flush(net); return { net, log, host, guests, run, hooks };
+  const r = { net, log, host, guests, hooks }; r.run = n => { for (let i = 0; i < n; i++) { r.host.pump(.1); for (const g of guests) if (g.phase === 'game' && !g.dead) g.pump(.1); flush(net); } }; for (let i = 0; i < 6; i++) flush(net); return r;
 }
 const settle = r => { for (let i = 0; i < 12; i++) { flush(r.net); for (const g of r.guests) if (!g.dead && g.phase === 'game') g.pump(.2); } };
 
@@ -37,3 +37,11 @@ test('full, started and mismatched rooms refuse politely', () => {
   assert.match(extra().err, /full/); r.host.start(1); assert.match(extra().err, /started/); const l = { send: m => l.got = m, close() { } }; r.host.recv(l, { k: 'hello', build: BUILD + 'x', token: 'q' }); assert.match(l.got.why, /version/); assert.equal(cleanName('<img src=x onerror=1>'), 'img srcx onerr');
 });
 test('the match ends for everyone when one sovereign is left', () => { const r = room(1); r.host.start(5); r.run(20); r.guests[0].act({ t: 'resign' }); r.run(20); settle(r); assert.equal(r.host.G.over.winner, 0); assert.equal(r.guests[0].G.over.winner, 0); assert.ok(sovereignOf(r.guests[0].G, 0)); });
+test('a refreshed host or guest returns to the same match', () => {
+  const r = room(2); r.host.start(5); r.run(60); const g = r.guests[0]; for (const z of r.guests) z.lost = () => { };
+  r.host.live = true; r.host.code = 'ABCDE'; r.host.key = 'K'; const kept = JSON.parse(JSON.stringify(r.host.keep())), was = checksum(r.host.G), tick = r.host.G.tick; for (const z of r.guests) z.link.close();
+  const h = Host.back(r.hooks(0), kept); h.reopen(); r.host = h; assert.equal(checksum(h.G), was); assert.equal(h.G.human, 0); r.run(10); assert.equal(h.G.tick, tick); assert.deepEqual(r.log[0].wait, ['G1', 'G2']);
+  const a = new Guest(r.hooks(1), { name: 'G1' }, { ...g.keep() }); r.guests[0] = a; wire(h, a, r.net); wire(h, r.guests[1], r.net); r.run(60); settle(r); assert.ok(h.G.tick > tick); assert.equal(a.G.human, 1); for (const z of r.guests) assert.equal(checksum(z.G), checksum(h.G)); assert.deepEqual(r.log[0].wait, []);
+  const dup = new Guest(r.hooks(1), { name: 'G1' }, a.keep()); a.leave = () => { a.dead = true; }; wire(h, dup, r.net); r.guests[0] = dup; r.run(30); settle(r); assert.match(r.log[1].end, /another window/); assert.equal(checksum(dup.G), checksum(h.G));
+});
+test('a watched match can be saved and picked up', () => { const G = newGame({ civ: 'parma', foes: 1, diff: 'knight', map: 'heath', seed: 4, spectate: true }); for (let i = 0; i < 900; i++) step(G); const L = load(save(G)); assert.equal(L.human, -1); assert.equal(checksum(G), checksum(L)); const t = L.tick; for (let i = 0; i < 600; i++) step(L); assert.equal(L.tick, t + 600); assert.ok(L.P.every(p => p.ai || p.calm)); });
