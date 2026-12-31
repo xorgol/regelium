@@ -1,9 +1,9 @@
 {
-  "name": "oathkeep",
+  "name": "regelium",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Biancardo: an original mobile-first medieval strategy game",
+  "description": "Regelium: an original mobile-first medieval strategy game",
   "scripts": {
     "start": "python3 -m http.server 5173",
     "test": "node --test",

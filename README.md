@@ -1,6 +1,8 @@
-# Biancardo
+# Regelium
 
-Named after the carroccio of medieval Parma, the white war cart its militia rallied around. (The game was first called Oathkeep; the web address and saved-game keys still use that name.)
+Play it at https://xorgol.github.io/regelium/
+
+Regelium was a name for the carroccio of medieval Parma, the war cart its militia rallied around. (Earlier names were Oathkeep and Biancardo; saved-game keys still use the first one.)
 
 An original medieval real-time strategy game for one player, built for phones first. The opening mode is regicide: every realm has one lord, and a realm falls when its lord does. The four realms come from the history of the Parma area: the Commune, the Pallavicino, the Rossi and the Landi. The lords and seats are real; the war and the troops are invented.
 
