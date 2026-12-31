@@ -1,7 +1,8 @@
-// The two historical battles: who starts with what, and how each one is decided.
+// The historical battles (the three later ones are in wars.js): who starts with what, and how each one is decided.
 import { SCENS, BLDS, DIFFS, RES, isMil } from './data.js';
 import { cos, sin, hypot } from './dmath.js';
 import { cityBuild } from './city.js';
+import { setupWar, stepWar } from './wars.js';
 import { addBld, spawn, spotNear, calcStats, recount, clearRect, ungarrison, command, freeFarm, setOrder, findRes, forNear, hostile, stat, whoOf } from './sim.js';
 
 const TOWN = ['house', 'house', 'house', 'house', 'house', 'barracks', 'stable', 'range', 'smithy', 'mill'];
@@ -18,8 +19,8 @@ function army(G, o, a, list) { // drawn up towards the enemy, outside any wall w
 }
 export function setup(G) {
   const k = G.opts.scen, [us, foe] = G.P, hard = Object.keys(DIFFS).indexOf(G.opts.diff);
-  for (const p of G.P) { p.age = 1; calcStats(G, p); }
-  if (k === 'borgo') {
+  const war = SCENS[k].war && setupWar(G, { town, army, village, busy, ring, TOWN }); if (!war) for (const p of G.P) { p.age = 1; calcStats(G, p); }
+  if (war) { /* set out already */ } else if (k === 'borgo') {
     us.age = 2; calcStats(G, us); Object.assign(us.res, { food: 1200, wood: 1000, gold: 800, stone: 600 }); // Parma is a full city at work
     for (let y = -14; y < 15; y++) for (let x = -14; x < 15; x++) { const t = (us.start.y + y) * G.n + us.start.x + x; if (G.res[t] === 1 && (x * 7 + y * 13) % 6) G.res[t] = G.amt[t] = 0; } // gardens, not a forest
     const duomo = town(G, 0, ['chapel', 'market', 'barracks', 'smithy', 'range', 'stable', 'workshop', 'barracks', 'mill', ...Array(20).fill('house'), ...Array(7).fill('farm')], 15, 1)[0]; ring(G, 0, us.start, 15);
@@ -42,7 +43,7 @@ export function setup(G) {
   }
   const ids = G.blds.filter(b => b.o === 1 && !KEEPOUT.includes(b.t) && b.t !== 'tower' && !b.holy).map(b => b.id);
   for (const p of G.P) { const w = whoOf(G, p); if (w?.side !== undefined) { handOver(G, p, w.side); p.mus = 0; } } G.ev.length = 0; // some villages have already chosen
-  G.goal = { ids, n: ids.length, end: SCENS[k].min ? SCENS[k].min * 600 : 0, hunt: 0 }; for (const p of G.P) p.pop = 0; recount(G);
+  G.goal = war || { ids, n: ids.length, end: SCENS[k].min ? SCENS[k].min * 600 : 0, hunt: 0 }; for (const p of G.P) p.pop = 0; recount(G);
 }
 // everyone to work: the farms first, then wood, gold and stone
 function busy(G, o) {
@@ -87,7 +88,7 @@ export function stepVillage(G, p) { // tend the fields, and defend them if someo
 export const razed = G => G.goal.n - G.goal.ids.filter(i => G.byId.has(i)).length;
 const win = (G, why) => { G.over = { by: 0, winner: 0, won: G.human === 0, why }; };
 export function stepScen(G) {
-  if (G.over || !G.goal) return; const g = G.goal, foe = G.P[1], hard = Object.keys(DIFFS).indexOf(G.opts.diff);
+  if (G.over || !G.goal) return; if (SCENS[G.opts.scen].war) return stepWar(G); const g = G.goal, foe = G.P[1], hard = Object.keys(DIFFS).indexOf(G.opts.diff);
   if (razed(G) >= g.n) return win(G, 'razed'); if (!g.end) return;
   if (G.tick >= g.end) return win(G, 'held');
   const theirs = G.P.filter(p => p.liege === 1).length; if (G.tick % 600 === 0 && !g.hunt) for (const r of RES) foe.res[r] += r === 'stone' ? 0 : (20 + hard * 12) * (1 + theirs); // supplies from Cremona

@@ -1,6 +1,7 @@
-import { RES, RES_NAME, UNITS, BLDS, BUILD_MENU, TECHS, AGES, DECREES, isMil, WILD } from './data.js';
+import { RES, RES_NAME, UNITS, BLDS, BUILD_MENU, TECHS, AGES, DECREES, isMil, WILD, SCENS } from './data.js';
 import * as Sim from './sim.js';
 import { razed } from './scen.js';
+import { warHud } from './wars.js';
 import { iconURL, arms } from './art.js';
 import { I } from './icons.js';
 import { play } from './audio.js';
@@ -157,7 +158,7 @@ export class UI {
     const G = this.G, p = this.me; if (!G) return; for (const r of RES) $(`[data-res=${r}]`).textContent = Math.floor(p.res[r]);
     const pop = $('#pop'); pop.querySelector('b').textContent = `${p.pop}/${p.cap}`; pop.classList.toggle('full', p.pop >= p.cap); $('.age').textContent = innerWidth > 480 ? AGES[p.age].name : ['I', 'II', 'III'][p.age];
     if (G.human < 0) this.watchBar(); else {
-    const go = G.goal, ge = $('#goal'); ge.hidden = !go || !!G.over; if (go) { const s = Math.max(0, Math.ceil((go.end - G.tick) / 10)), t = [[tr('Razed: {a} of {n}', { a: razed(G), n: go.n }), ...(G.P.some(p => p.calm) ? [tr('Villages: {a} yours, {b} theirs', { a: G.P.filter(p => p.liege === G.human).length, b: G.P.filter(p => p.liege === 1).length })] : [])].join('<br>'), go.end ? tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` }) : '', go.hunt ? tr('Frederick is away. Strike now!') : ''].join('|'); if (t !== this.goalKey) { this.goalKey = t; const [a, b, c] = t.split('|'); ge.innerHTML = `${b ? `<b>${b}</b>` : ''}${b ? a : `<b>${a}</b>`}${c ? `<br>${c}` : ''}`; } }
+    const go = G.goal, ge = $('#goal'); ge.hidden = !go || !!G.over; if (go && SCENS[G.opts.scen].war) { const t = warHud(G, tr); if (t.join() !== this.goalKey) { this.goalKey = t.join(); ge.innerHTML = `<b>${t[0]}</b>${t.slice(1).join('<br>')}`; } } else if (go) { const s = Math.max(0, Math.ceil((go.end - G.tick) / 10)), t = [[tr('Razed: {a} of {n}', { a: razed(G), n: go.n }), ...(G.P.some(p => p.calm) ? [tr('Villages: {a} yours, {b} theirs', { a: G.P.filter(p => p.liege === G.human).length, b: G.P.filter(p => p.liege === 1).length })] : [])].join('<br>'), go.end ? tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` }) : '', go.hunt ? tr('Frederick is away. Strike now!') : ''].join('|'); if (t !== this.goalKey) { this.goalKey = t; const [a, b, c] = t.split('|'); ge.innerHTML = `${b ? `<b>${b}</b>` : ''}${b ? a : `<b>${a}</b>`}${c ? `<br>${c}` : ''}`; } }
     const idle = this.idlers().length, ib = $('[data-q=idle]'), n = ib.querySelector('b'); n.hidden = !idle; n.textContent = idle; ib.classList.toggle('off', !idle); $('[data-q=lasso]').classList.toggle('on', !!this.lasso);
     const s = Sim.sovereignOf(G, G.human), sb = $('[data-q=sov]'); sb.classList.toggle('warn', !!s && ((G.tick - (s.hurt || -99) < 50) || (!s.gar && s.hp < Sim.stat(G, s).hp * .5))); sb.classList.toggle('on', !!s?.gar);
     }

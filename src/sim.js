@@ -15,10 +15,10 @@ const HC = 3; // spatial hash cell
 export const whoOf = (G, p) => SCENS[G.opts.scen]?.who[p.i] || MAPS[G.opts.map]?.villages?.[p.vil];
 export function nameOf(G, p) { const w = whoOf(G, p), c = CIVS[p.civ]; p.name = (w || c).name + (p.nick ? ` (${p.nick})` : ''); p.ruler = w?.lead || c.ruler; if (w && w.col !== undefined) p.col = w.col; }
 export function newGame(o) {
-  if (SCENS[o.scen]) o = { ...o, civ: 'parma', foes: SCENS[o.scen].who.length - 1, map: o.scen }; else if (o.scen) o = { ...o, scen: '' };
+  if (SCENS[o.scen]) o = { ...o, civ: SCENS[o.scen].who[0].civ || 'parma', foes: SCENS[o.scen].who.length - 1, map: o.scen }; else if (o.scen) o = { ...o, scen: '' };
   const civs = Object.keys(CIVS), humans = o.humans || (o.spectate ? [] : [{ civ: o.civ }]), players = Math.max(1, humans.length) + o.foes;
   const G = { v: 1, opts: o, rs: o.seed | 0, n: MAPS[o.map].n || SIZE[players], tick: 0, P: [], units: [], blds: [], proj: [], nid: 1, ev: [], human: o.spectate ? -1 : 0, over: null };
-  const taken = humans.length ? humans.map(h => h.civ) : [o.civ], rest = civs.filter(c => !taken.includes(c)), pick = i => taken[i] || (o.scen ? 'pallavicino' : rest.splice((rng(G) * rest.length) | 0, 1)[0]);
+  const taken = humans.length ? humans.map(h => h.civ) : [o.civ], rest = civs.filter(c => !taken.includes(c)), pick = i => taken[i] || (o.scen ? SCENS[o.scen].who[i]?.civ || 'pallavicino' : rest.splice((rng(G) * rest.length) | 0, 1)[0]);
   const early = MAPS[o.map].view ? Array.from({ length: players }, (_, i) => pick(i)) : null, open = o.scen || !early ? [] : openVillages(G, early), starts = makeMap(G, players + open.length, early, open);
   for (let i = 0; i < players + open.length; i++) {
     const hum = humans[i], civ = i >= players ? 'parma' : early ? early[i] : pick(i);
@@ -32,10 +32,10 @@ export function newGame(o) {
   }
   init(G);
   for (const p of G.P) {
-    const s = p.start, f = s.front; if (whoOf(G, p)?.calm) { p.calm = true; p.ai = null; if (!o.scen) village(G, p); continue; }
+    const s = p.start, f = s.front, w = whoOf(G, p); if (w?.team) p.team = w.team; if (w?.calm) { p.calm = true; p.ai = null; if (!o.scen) village(G, p); continue; } if (w?.field) { p.ai = null; continue; } // an army with no town
     addBld(G, p.i, 'hall', s.x - 2, s.y - 2, true);
     let kx = Math.round(s.x + cos(f) * 6.5) - 2, ky = Math.round(s.y + sin(f) * 6.5) - 2;
-    if (o.scen !== 'siege') { clearRect(G, kx - 1, ky - 1, 6); addBld(G, p.i, 'keep', kx, ky, true); } // Vittoria was a timber town
+    if (o.scen !== 'siege' && !w?.tent) { clearRect(G, kx - 1, ky - 1, 6); addBld(G, p.i, 'keep', kx, ky, true); } // Vittoria was a timber town
     if (o.scen !== 'siege' || p.i) for (const a of [2.1, -2.1]) {
       const h = spotNear(G, 'house', s.x + cos(f + a) * 5, s.y + sin(f + a) * 5);
       if (h) addBld(G, p.i, 'house', h[0], h[1], true);
@@ -98,7 +98,7 @@ export function load(s) {
 export function calcStats(G, p) {
   const T = p.tech, has = k => (T[k] ? 1 : 0), old = p.st; p.st = {};
   for (const k in UNITS) {
-    const s = { ...UNITS[k] }, tag = t => s.tags.includes(t), mil = isMil(k), rngd = s.type === 'p';
+    const s = { ...UNITS[k] }, tag = t => s.tags.includes(t), mil = isMil(k), rngd = s.type === 'p'; if (k === 'sovereign' && whoOf(G, p)?.field) s.hp *= 3; // behind a bodyguard
     let hp = 1;
     if (k === 'settler') { s.hp += 15 * has('jerkin'); s.am += has('jerkin'); s.ap += has('jerkin'); if (has('carts')) s.spd *= 1.1; if (p.civ === 'parma') s.cost = { food: 42 }; }
     if (mil && !tag('siege') && s.atk) {
@@ -132,7 +132,7 @@ export function calcStats(G, p) {
   if (old) for (const e of [...G.units, ...G.blds]) if (e.o === p.i) { const d = p.st[e.t].hp - old[e.t].hp; if (d > 0) e.hp += d; }
 }
 // independent villages keep the peace with everyone until somebody strikes them
-export function hostile(G, a, b) { if (a === b) return false; const p = G.P[a], q = G.P[b]; return !p || !q || !(p.calm || q.calm) || !!(p.mad?.[b] || q.mad?.[a]); }
+export function hostile(G, a, b) { if (a === b) return false; const p = G.P[a], q = G.P[b]; if (p?.team && p.team === q?.team) return false; return !p || !q || !(p.calm || q.calm) || !!(p.mad?.[b] || q.mad?.[a]); }
 const hidden = e => e.k === 'u' && !!e.gar; // buildings keep a garrison list in .gar
 export const stat = (G, e) => G.P[e.o].st[e.t];
 
@@ -339,7 +339,7 @@ function moveTo(G, u, rect, reach) { // 1 arrived, 0 walking, -1 cannot get ther
     if (r.full && spot) { if (u.path.length) u.path.splice(-2, 2); u.path.push(rect.x0, rect.y0); }
   }
   if (u.pi >= u.path.length) { const full = u.pf; u.path = null; if (!full) { u.tries = 0; return -1; } return 0; }
-  const spd = stat(G, u).spd * (u.buff > G.tick ? 1.15 : 1) * TICK;
+  const spd = (G.storm && G.ter[(u.y | 0) * G.n + (u.x | 0)] === 4 ? .5 : 1) * stat(G, u).spd * (u.buff > G.tick ? 1.15 : 1) * TICK;
   const tx = u.path[u.pi], ty = u.path[u.pi + 1], dx = tx - u.x, dy = ty - u.y, l = hypot(dx, dy);
   const nx = l <= spd ? tx : u.x + dx / l * spd, ny = l <= spd ? ty : u.y + dy / l * spd;
   if (l > .01) { u.dx = dx / l; u.dy = dy / l; }
