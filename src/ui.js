@@ -3,6 +3,7 @@ import * as Sim from './sim.js';
 import { iconURL } from './art.js';
 import { I } from './icons.js';
 import { play } from './audio.js';
+import { tr } from './i18n.js';
 const $ = s => document.querySelector(s), esc = s => s;
 const costHTML = (c, p) => `<div class="cost">${RES.filter(r => c[r]).map(r => `<span data-r="${r}" data-n="${c[r]}" class="${p.res[r] < c[r] ? 'lack' : ''}">${I[r]}${c[r]}</span>`).join('')}</div>`;
 
@@ -10,11 +11,15 @@ export class UI {
   constructor(view, hooks) {
     this.v = view; this.hooks = hooks; this.sel = new Set(); this.place = null; this.mode = null; this.box = null; this.rally = null; this.ptr = new Map(); this.vel = [0, 0]; this.keys = new Set(); this.groups = {}; this.lastTap = { t: 0 };
     $('#menuBtn').innerHTML = I.menu; $('#menuBtn').onclick = () => hooks.pause();
-    $('#res').innerHTML = RES.map(r => `<span title="${RES_NAME[r]}">${I[r]}<b data-res="${r}"></b></span>`).join('') + `<span id="pop" title="Population">${I.pop}<b></b></span><span class="age"></span>`;
-    $('#quick').innerHTML = `<button data-q="sov" aria-label="Go to your lord">${I.crown}</button><button data-q="idle" aria-label="Next idle settler">${I.idle}<b hidden></b></button><button data-q="army" aria-label="Select all troops">${I.army}</button><button data-q="lasso" aria-label="Drag a box to select">${I.lasso}</button>`;
+    this.labels();
     $('#quick').onclick = e => { const b = e.target.closest('button'); if (b) this.quick(b.dataset.q); };
     $('#panel').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) this.acts[+b.dataset.i]?.(b); });
     this.bind();
+  }
+  labels() {
+    $('#menuBtn').setAttribute('aria-label', tr('Pause and menu'));
+    $('#res').innerHTML = RES.map(r => `<span title="${RES_NAME[r]}">${I[r]}<b data-res="${r}"></b></span>`).join('') + `<span id="pop" title="${tr('Population')}">${I.pop}<b></b></span><span class="age"></span>`;
+    $('#quick').innerHTML = `<button data-q="sov" aria-label="${tr('Go to your lord')}">${I.crown}</button><button data-q="idle" aria-label="${tr('Next idle settler')}">${I.idle}<b hidden></b></button><button data-q="army" aria-label="${tr('Select all troops')}">${I.army}</button><button data-q="lasso" aria-label="${tr('Drag a box to select')}">${I.lasso}</button>`;
   }
   attach(G) { this.G = G; this.sel.clear(); this.place = this.mode = this.box = this.rally = null; this.sig = ''; this.vel = [0, 0]; $('#bar').hidden = true; $('#toasts').innerHTML = ''; this.coachInit(); this.refresh(true); }
   act(c) { return this.hooks.act(c); }
@@ -67,9 +72,9 @@ export class UI {
   quick(q) {
     const G = this.G; if (G.human < 0) return;
     if (q === 'sov') { const s = Sim.sovereignOf(G, G.human); if (!s) return; const h = s.gar && G.byId.get(s.gar); this.v.look(s.x, s.y); this.select([h || s]); }
-    if (q === 'idle') { const l = this.idlers(); if (!l.length) return this.toast('Every settler is working'); this.ii = ((this.ii || 0) + 1) % l.length; const u = l[this.ii]; this.v.look(u.x, u.y); this.select([u]); }
-    if (q === 'army') { const l = G.units.filter(u => u.o === G.human && isMil(u.t) && !u.gar); if (!l.length) return this.toast('You have no troops yet'); this.select(l); }
-    if (q === 'lasso') { this.lasso = !this.lasso; this.refresh(); if (this.lasso) this.toast('Drag a box around units'); }
+    if (q === 'idle') { const l = this.idlers(); if (!l.length) return this.toast(tr('Every settler is working')); this.ii = ((this.ii || 0) + 1) % l.length; const u = l[this.ii]; this.v.look(u.x, u.y); this.select([u]); }
+    if (q === 'army') { const l = G.units.filter(u => u.o === G.human && isMil(u.t) && !u.gar); if (!l.length) return this.toast(tr('You have no troops yet')); this.select(l); }
+    if (q === 'lasso') { this.lasso = !this.lasso; this.refresh(); if (this.lasso) this.toast(tr('Drag a box around units')); }
   }
   idlers() { return this.G.units.filter(u => u.o === this.G.human && u.t === 'settler' && !u.order && !u.gar); }
 
@@ -79,11 +84,11 @@ export class UI {
     this.place = { t, x: near ? near[0] : Math.round(x - s / 2), y: near ? near[1] : Math.round(y - s / 2), line: null, ids: this.myUnits().filter(u => u.t === 'settler').map(u => u.id) }; this.bar();
   }
   ghosts() { const p = this.place; if (!p) return []; const c = BLDS[p.t].cost, me = this.me; let k = 1e9; for (const r in c) k = Math.min(k, me.res[r] / c[r] | 0); return (p.line || [[p.x, p.y]]).map(([x, y], i) => ({ t: p.t, x, y, ok: i < k && Sim.canPlace(this.G, this.G.human, p.t, x, y) })); }
-  bar() { const b = $('#bar'), p = this.place; $('#panel').hidden = !!p || !this.sel.size; b.hidden = !p; if (!p) return this.refresh(true); b.innerHTML = `<p><b>${BLDS[p.t].name}</b><br>${p.t === 'wall' ? 'Drag to draw a line' : 'Tap or drag to position'}</p><button data-a="no">Cancel</button><button data-a="ok" class="go">Build</button>`; b.onclick = e => { const a = e.target.dataset.a; if (a === 'no') { this.place = null; this.bar(); } if (a === 'ok') this.confirm(); }; this.barState(); this.hooks.layout(); }
+  bar() { const b = $('#bar'), p = this.place; $('#panel').hidden = !!p || !this.sel.size; b.hidden = !p; if (!p) return this.refresh(true); b.innerHTML = `<p><b>${BLDS[p.t].name}</b><br>${p.t === 'wall' ? tr('Drag to draw a line') : tr('Tap or drag to position')}</p><button data-a="no">${tr('Cancel')}</button><button data-a="ok" class="go">${tr('Build')}</button>`; b.onclick = e => { const a = e.target.dataset.a; if (a === 'no') { this.place = null; this.bar(); } if (a === 'ok') this.confirm(); }; this.barState(); this.hooks.layout(); }
   barState() { const b = $('#bar .go'); if (b && this.place) b.disabled = !this.ghosts().some(g => g.ok); }
   confirm(stay) {
     const p = this.place, G = this.G, at = this.ghosts().filter(g => g.ok).map(g => [g.x, g.y]);
-    if (!at.length) { play('no'); return this.toast('Cannot build there', 'bad'); } play('hammer'); this.act({ t: 'place', b: p.t, at, ids: p.ids });
+    if (!at.length) { play('no'); return this.toast(tr('Cannot build there'), 'bad'); } play('hammer'); this.act({ t: 'place', b: p.t, at, ids: p.ids });
     if (!stay && p.t !== 'farm') { this.place = null; return this.bar(); }
     // offer the next free spot; in a shared match the order lands a moment later
     const next = () => { if (this.place !== p) return; const s = Sim.spotNear(G, p.t, p.x + BLDS[p.t].s / 2, p.y + BLDS[p.t].s / 2, 0, 8, p.t === 'farm' ? 0 : 1, G.human); if (s && Sim.canPay(this.me, BLDS[p.t].cost)) { p.x = s[0]; p.y = s[1]; p.line = null; return this.barState(); } this.place = null; this.bar(); };
@@ -139,52 +144,52 @@ export class UI {
     const sig = [Object.entries(cnt), es[0].o, one && [one.id, one.done, one.q?.map(q => q.key || q.kind), one.gar?.length, one.stall], p.age, Object.keys(p.tech).length, this.mode, es[0].stance, p.bell, G.over, this.arm].join('|');
     if (sig !== this.sig || force) { this.sig = sig; const cs = panel.querySelector('.cmds')?.scrollLeft || 0, keep = this.lastKey === es[0].t; this.lastKey = es[0].t; this.build(es, one, cnt); const c = panel.querySelector('.cmds'); if (c && keep) c.scrollLeft = cs; this.hooks.layout(); }
     if (one) { const m = Sim.stat(G, one).hp, hp = panel.querySelector('.hp i'); if (hp) hp.style.width = Math.max(0, one.hp / m * 100) + '%'; const st = panel.querySelector('.st'); if (st) st.textContent = this.status(one, m); const q = one.q?.[0], qi = panel.querySelector('.queue i'); if (q && qi) qi.style.width = (1 - q.left / q.time) * 100 + '%'; }
-    this.btns.forEach(b => { if (!b.block) return; const r = b.block(); b.el.classList.toggle('off', !!r); b.el.querySelectorAll('.cost span').forEach(z => z.classList.toggle('lack', p.res[z.dataset.r] < +z.dataset.n)); if (b.em) b.em.textContent = r && r !== 'Not enough resources' ? r : b.desc; });
+    this.btns.forEach(b => { if (!b.block) return; const r = b.block(); b.el.classList.toggle('off', !!r); b.el.querySelectorAll('.cost span').forEach(z => z.classList.toggle('lack', p.res[z.dataset.r] < +z.dataset.n)); if (b.em) b.em.textContent = r && r !== tr('Not enough resources') ? r : b.desc; });
   }
   status(e, m) {
-    const G = this.G, hp = `${Math.ceil(e.hp)}/${m}`, s = Sim.stat(G, e); if (e.k === 'b') return e.done ? (e.stall ? 'Build houses: no room for more people' : e.t === 'farm' ? (Sim.farmerOf(G, e) ? 'Being worked' : 'Needs a settler') : s.atk ? `${hp}, attack ${s.atk}, range ${s.rng}` : hp) : `Building ${Math.floor(e.prog * 100)}%`;
-    if (e.o !== G.human) return hp; const o = e.order; if (e.t === 'settler') return `${hp}. ` + (!o ? (e.idleWhy === 'nodrop' ? 'Nowhere to store goods' : 'Idle') : { gather: 'Gathering ' + (RES_NAME[o.r] || '').toLowerCase(), farm: 'Farming', build: 'Building', move: 'Walking', garrison: 'Taking shelter', drop: 'Storing goods' }[o.k] || 'Fighting') + (e.carry ? `, carrying ${Math.floor(e.carry.n)}` : '');
-    return `${hp}, attack ${s.atk}, armour ${s.am}/${s.ap}` + (s.rng ? `, range ${s.rng}` : '');
+    const G = this.G, hp = `${Math.ceil(e.hp)}/${m}`, s = Sim.stat(G, e); if (e.k === 'b') return e.done ? (e.stall ? tr('Build houses: no room for more people') : e.t === 'farm' ? (Sim.farmerOf(G, e) ? tr('Being worked') : tr('Needs a settler')) : s.atk ? `${hp}, ${tr('attack')} ${s.atk}, ${tr('range')} ${s.rng}` : hp) : `${tr('Building')} ${Math.floor(e.prog * 100)}%`;
+    if (e.o !== G.human) return hp; const o = e.order; if (e.t === 'settler') return `${hp}. ` + (!o ? (e.idleWhy === 'nodrop' ? tr('Nowhere to store goods') : tr('Idle')) : { gather: tr('Gathering {x}', { x: (RES_NAME[o.r] || '').toLowerCase() }), farm: tr('Farming'), build: tr('Building'), move: tr('Walking'), garrison: tr('Taking shelter'), drop: tr('Storing goods') }[o.k] || tr('Fighting')) + (e.carry ? tr(', carrying {n}', { n: Math.floor(e.carry.n) }) : '');
+    return `${hp}, ${tr('attack')} ${s.atk}, ${tr('armour')} ${s.am}/${s.ap}` + (s.rng ? `, ${tr('range')} ${s.rng}` : '');
   }
   build(es, one, cnt) {
     const G = this.G, p = this.me, own = es[0].o === G.human, col = G.P[es[0].o].col; this.acts = []; this.btns = []; const act = f => this.acts.push(f) - 1; let h = '';
-    const x = `<button class="x" aria-label="Deselect" data-i="${act(() => this.select([]))}">${I.x}</button>`, name = e => e.t === 'sovereign' ? G.P[e.o].ruler : (UNITS[e.t] || BLDS[e.t]).name;
+    const x = `<button class="x" aria-label="${tr('Deselect')}" data-i="${act(() => this.select([]))}">${I.x}</button>`, name = e => e.t === 'sovereign' ? G.P[e.o].ruler : (UNITS[e.t] || BLDS[e.t]).name;
     if (one) { h += `<div class="info"><img alt="" src="${iconURL(one.k === 'u' ? 'unit' : 'bld', one.t, col)}"><div class="t"><h2>${name(one)}${own ? '' : `, ${G.P[one.o].name}`}</h2><div class="hp"><i></i></div><p class="st"></p></div>${x}</div>`; }
-    else h += `<div class="info"><div class="multi t">${Object.entries(cnt).map(([t, n]) => `<button aria-label="Select only ${UNITS[t]?.name || BLDS[t].name}" data-i="${act(() => this.select(es.filter(e => e.t === t)))}"><img alt="" src="${iconURL(es[0].k === 'u' ? 'unit' : 'bld', t, col)}"><b>${n}</b></button>`).join('')}</div>${x}</div>`;
-    if (one && own && one.q?.length) h += `<div class="queue">${one.q.map((q, i) => `<button aria-label="Cancel" data-i="${act(() => { this.act({ t: 'cancel', ids: [one.id], i }); this.refresh(true); })}">${q.kind === 'unit' ? `<img alt="" src="${iconURL('unit', q.key, col)}">` : ''}${q.kind === 'unit' ? '' : q.kind === 'tech' ? TECHS[q.key].name : AGES[p.age + 1].name} ✕${i ? '' : '<i></i>'}</button>`).join('')}</div>`;
+    else h += `<div class="info"><div class="multi t">${Object.entries(cnt).map(([t, n]) => `<button aria-label="${tr('Select only {x}', { x: UNITS[t]?.name || BLDS[t].name })}" data-i="${act(() => this.select(es.filter(e => e.t === t)))}"><img alt="" src="${iconURL(es[0].k === 'u' ? 'unit' : 'bld', t, col)}"><b>${n}</b></button>`).join('')}</div>${x}</div>`;
+    if (one && own && one.q?.length) h += `<div class="queue">${one.q.map((q, i) => `<button aria-label="${tr('Cancel')}" data-i="${act(() => { this.act({ t: 'cancel', ids: [one.id], i }); this.refresh(true); })}">${q.kind === 'unit' ? `<img alt="" src="${iconURL('unit', q.key, col)}">` : ''}${q.kind === 'unit' ? '' : q.kind === 'tech' ? TECHS[q.key].name : AGES[p.age + 1].name} ✕${i ? '' : '<i></i>'}</button>`).join('')}</div>`;
     const C = [], add = (o) => C.push(o), cmd = (icon, label, fn, cls = '') => add({ icon: I[icon], label, fn, cls });
     if (own && !G.over) {
       if (es[0].k === 'u') this.unitCmds(es, one, add, cmd); else if (one ? one.done : es.every(e => e.t === es[0].t && e.done)) this.bldCmds(es, add, cmd); 
-      const all = es, key = all.map(e => e.id).join(); if (!all.some(e => e.t === 'sovereign' || e.t === 'keep')) cmd('trash', this.arm === key ? 'Sure?' : all[0].k === 'b' ? 'Demolish' : 'Dismiss', () => { if (this.arm === key) { this.arm = null; this.act({ t: 'scrap', ids: this.mine().map(e => e.id) }); this.refresh(true); } else { this.arm = key; this.refresh(true); setTimeout(() => { if (this.arm === key) { this.arm = null; this.refresh(true); } }, 2500); } }, 'red');
+      const all = es, key = all.map(e => e.id).join(); if (!all.some(e => e.t === 'sovereign' || e.t === 'keep')) cmd('trash', this.arm === key ? tr('Sure?') : all[0].k === 'b' ? tr('Demolish') : tr('Dismiss'), () => { if (this.arm === key) { this.arm = null; this.act({ t: 'scrap', ids: this.mine().map(e => e.id) }); this.refresh(true); } else { this.arm = key; this.refresh(true); setTimeout(() => { if (this.arm === key) { this.arm = null; this.refresh(true); } }, 2500); } }, 'red');
     }
     if (C.length) h += `<div class="cmds ${C.length < 5 ? 'one' : ''}">${C.map(c => { const i = act(() => { const r = c.block?.(); if (r) { play('no'); return this.toast(r, 'bad'); } c.fn(); }); c.i = i; return c.desc && c.wide ? `<button class="c wide" data-i="${i}"><strong>${c.label}</strong><em>${c.desc}</em>${c.cost ? costHTML(c.cost, p) : ''}</button>` : `<button class="c ${c.cls || ''}" data-i="${i}" title="${c.desc || ''}">${c.img ? `<img alt="" src="${c.img}">` : c.icon}<span>${c.label}</span>${c.cost ? costHTML(c.cost, p) : ''}</button>`; }).join('')}</div>`;
     const el = $('#panel'); el.innerHTML = h; el.hidden = false; for (const c of C) { const b = el.querySelector(`.cmds [data-i="${c.i}"]`); this.btns.push({ el: b, block: c.block, em: b.querySelector('em'), desc: c.desc }); }
   }
   unitCmds(es, one, add, cmd) {
     const G = this.G, p = this.me, ids = () => this.myUnits().map(u => u.id), S = es.some(e => e.t === 'settler'), M = es.some(e => isMil(e.t) && UNITS[e.t].atk);
-    if (M) { cmd('charge', 'Attack to', () => { this.mode = this.mode === 'amove' ? null : 'amove'; if (this.mode) this.toast('Tap where to advance'); this.refresh(true); }, this.mode === 'amove' ? 'on' : ''); const hold = es.every(e => e.stance); cmd('hold', hold ? 'Holding' : 'Hold', () => { this.act({ t: 'stance', ids: ids(), on: !hold }); this.refresh(true); }, hold ? 'on' : ''); }
-    cmd('shelter', 'Shelter', () => { const ok = G.blds.some(b => b.o === G.human && b.done && BLDS[b.t].gar > b.gar.length); if (ok) this.act({ t: 'shelter', ids: ids() }); if (!ok) this.toast('No room to shelter', 'bad'); else play('go'); });
-    cmd('stop', 'Stop', () => this.act({ t: 'stop', ids: ids() }));
-    if (es.some(e => e.t === 'sovereign')) for (const k in DECREES) add({ label: 'Decree: ' + DECREES[k].name, desc: DECREES[k].desc, wide: 1, block: () => Sim.decreeBlock(G, G.human), fn: () => { this.act({ t: 'decree', key: k }); this.refresh(true); } });
-    if (S) for (const t of BUILD_MENU) if (BLDS[t].age <= p.age + 1) add({ img: iconURL('bld', t, p.col), label: BLDS[t].name, desc: BLDS[t].desc, cost: BLDS[t].cost, block: () => BLDS[t].age > p.age ? 'Needs the ' + AGES[BLDS[t].age].name : Sim.canPay(p, BLDS[t].cost) ? null : 'Not enough resources', fn: () => this.startPlace(t) });
+    if (M) { cmd('charge', tr('Attack to'), () => { this.mode = this.mode === 'amove' ? null : 'amove'; if (this.mode) this.toast(tr('Tap where to advance')); this.refresh(true); }, this.mode === 'amove' ? 'on' : ''); const hold = es.every(e => e.stance); cmd('hold', hold ? tr('Holding') : tr('Hold'), () => { this.act({ t: 'stance', ids: ids(), on: !hold }); this.refresh(true); }, hold ? 'on' : ''); }
+    cmd('shelter', tr('Shelter'), () => { const ok = G.blds.some(b => b.o === G.human && b.done && BLDS[b.t].gar > b.gar.length); if (ok) this.act({ t: 'shelter', ids: ids() }); if (!ok) this.toast(tr('No room to shelter'), 'bad'); else play('go'); });
+    cmd('stop', tr('Stop'), () => this.act({ t: 'stop', ids: ids() }));
+    if (es.some(e => e.t === 'sovereign')) for (const k in DECREES) add({ label: tr('Decree: {x}', { x: DECREES[k].name }), desc: DECREES[k].desc, wide: 1, block: () => Sim.decreeBlock(G, G.human), fn: () => { this.act({ t: 'decree', key: k }); this.refresh(true); } });
+    if (S) for (const t of BUILD_MENU) if (BLDS[t].age <= p.age + 1) add({ img: iconURL('bld', t, p.col), label: BLDS[t].name, desc: BLDS[t].desc, cost: BLDS[t].cost, block: () => BLDS[t].age > p.age ? tr('Needs the {x}', { x: AGES[BLDS[t].age].name }) : Sim.canPay(p, BLDS[t].cost) ? null : tr('Not enough resources'), fn: () => this.startPlace(t) });
   }
   bldCmds(es, add, cmd) {
     const G = this.G, p = this.me, b = es[0], t = b.t, shortest = () => this.mine().filter(z => z.t === t && z.done).sort((a, c) => a.q.length - c.q.length)[0] || b;
-    const go = (kind, key) => () => { const z = shortest(); if (this.act({ t: 'train', ids: [z.id], kind, key })) play('tap'); else this.toast(z.q.length >= 10 ? 'Queue is full' : 'Cannot do that yet', 'bad'); this.refresh(true); };
+    const go = (kind, key) => () => { const z = shortest(); if (this.act({ t: 'train', ids: [z.id], kind, key })) play('tap'); else this.toast(z.q.length >= 10 ? tr('Queue is full') : tr('Cannot do that yet'), 'bad'); this.refresh(true); };
     for (const k in UNITS) { const u = UNITS[k]; if (u.at === t && (!u.civ || u.civ === p.civ) && u.age <= p.age + 1) add({ img: iconURL('unit', k, p.col), label: u.name, desc: u.desc, cost: p.st[k].cost, block: () => Sim.trainBlock(G, shortest(), 'unit', k), fn: go('unit', k) }); }
-    if (t === 'hall' && p.age < 2) add({ label: 'Advance: ' + AGES[p.age + 1].name, desc: p.age ? 'Roccas, lancers, stonethrowers' : 'Archers, stables, siege, walls', wide: 1, cost: AGES[p.age + 1].cost, block: () => Sim.trainBlock(G, b, 'age'), fn: go('age') });
+    if (t === 'hall' && p.age < 2) add({ label: tr('Advance: {x}', { x: AGES[p.age + 1].name }), desc: p.age ? tr('Roccas, lancers, stonethrowers') : tr('Archers, stables, siege, walls'), wide: 1, cost: AGES[p.age + 1].cost, block: () => Sim.trainBlock(G, b, 'age'), fn: go('age') });
     for (const k in TECHS) { const c = TECHS[k]; if (c.at === t && !p.tech[k] && c.age <= p.age + 1 && (!c.req || p.tech[c.req])) add({ label: c.name, desc: c.desc, wide: 1, cost: c.cost, block: () => Sim.trainBlock(G, b, 'tech', k), fn: go('tech', k) }); }
-    if (t === 'market') for (const buy of [0, 1]) for (const r of ['food', 'wood', 'stone']) { const n = Sim.swapRate(p, r, buy); add({ label: buy ? `Buy 100 ${RES_NAME[r]}` : `Sell 100 ${RES_NAME[r]}`, desc: buy ? `Costs ${n} gold` : `Brings ${n} gold`, wide: 1, fn: () => { if (!this.act({ t: 'swap', r, buy })) { play('no'); this.toast(buy ? 'Not enough gold' : `Not enough ${RES_NAME[r].toLowerCase()}`, 'bad'); } else play('tap'); this.refresh(true); } }); }
-    if (b.gar.length) cmd('out', `Send out ${b.gar.length}`, () => { this.act({ t: 'out', ids: this.mine().map(z => z.id) }); this.refresh(true); });
-    if (t === 'hall') cmd('bell', p.bell ? 'All clear' : 'Alarm bell', () => { this.act({ t: 'bell', on: !p.bell }); play('bell'); this.refresh(true); }, p.bell ? 'on' : '');
-    if (Object.values(UNITS).some(u => u.at === t)) cmd('rally', 'Rally point', () => { this.mode = this.mode === 'rally' ? null : 'rally'; if (this.mode) this.toast('Tap where new units should go'); this.refresh(true); }, this.mode === 'rally' ? 'on' : '');
+    if (t === 'market') for (const buy of [0, 1]) for (const r of ['food', 'wood', 'stone']) { const n = Sim.swapRate(p, r, buy); add({ label: buy ? tr('Buy 100 {x}', { x: RES_NAME[r] }) : tr('Sell 100 {x}', { x: RES_NAME[r] }), desc: buy ? tr('Costs {n} gold', { n }) : tr('Brings {n} gold', { n }), wide: 1, fn: () => { if (!this.act({ t: 'swap', r, buy })) { play('no'); this.toast(buy ? tr('Not enough gold') : tr('Not enough {x}', { x: RES_NAME[r].toLowerCase() }), 'bad'); } else play('tap'); this.refresh(true); } }); }
+    if (b.gar.length) cmd('out', tr('Send out {n}', { n: b.gar.length }), () => { this.act({ t: 'out', ids: this.mine().map(z => z.id) }); this.refresh(true); });
+    if (t === 'hall') cmd('bell', p.bell ? tr('All clear') : tr('Alarm bell'), () => { this.act({ t: 'bell', on: !p.bell }); play('bell'); this.refresh(true); }, p.bell ? 'on' : '');
+    if (Object.values(UNITS).some(u => u.at === t)) cmd('rally', tr('Rally point'), () => { this.mode = this.mode === 'rally' ? null : 'rally'; if (this.mode) this.toast(tr('Tap where new units should go')); this.refresh(true); }, this.mode === 'rally' ? 'on' : '');
   }
 
   // ---------- first-match checklist ----------
   coachInit() { let off = false; try { off = localStorage.getItem('oathkeep.coach') === 'off'; } catch { } this.coachOn = !off && !this.hooks.online() && this.G.human === 0 && this.G.tick < 3000; this.coachKey = ''; this.done = [0, 0, 0, 0]; }
   coach() {
     const el = $('#coach'); if (!this.coachOn) { el.hidden = true; return; } const G = this.G, mine = G.units.filter(u => !u.o), d = this.done; if (mine.filter(u => u.order?.k === 'gather').length > 4) d[0] = 1; if (G.blds.some(b => !b.o && b.q.length)) d[1] = 1; if (mine.some(u => u.t === 'sovereign' && u.gar)) d[2] = 1; if (G.blds.filter(b => !b.o && b.t === 'house').length > 2) d[3] = 1;
-    const key = d.join(); if (key === this.coachKey) return; this.coachKey = key; const off = () => { this.coachOn = false; el.hidden = true; try { localStorage.setItem('oathkeep.coach', 'off'); } catch { } }; if (d.every(Boolean)) { off(); return this.toast('Well begun. Now find the rival lord', 'good'); }
-    const T = ['Hold and drag around settlers, then tap berries or trees', 'Tap the Palazzo and train settlers', 'Tap the crown, then Shelter your lord', 'Select a settler and build a house']; el.hidden = false; el.innerHTML = `<div><p><b>First orders, ${d.findIndex(z => !z) + 1} of 4</b><br>${T[d.findIndex(z => !z)]}</p><button class="x" aria-label="Hide">${I.x}</button></div>`; el.querySelector('.x').onclick = off;
+    const key = d.join(); if (key === this.coachKey) return; this.coachKey = key; const off = () => { this.coachOn = false; el.hidden = true; try { localStorage.setItem('oathkeep.coach', 'off'); } catch { } }; if (d.every(Boolean)) { off(); return this.toast(tr('Well begun. Now find the rival lord'), 'good'); }
+    const T = [tr('Hold and drag around settlers, then tap berries or trees'), tr('Tap the Palazzo and train settlers'), tr('Tap the crown, then Shelter your lord'), tr('Select a settler and build a house')]; el.hidden = false; el.innerHTML = `<div><p><b>${tr('First orders, {n} of 4', { n: d.findIndex(z => !z) + 1 })}</b><br>${T[d.findIndex(z => !z)]}</p><button class="x" aria-label="${tr('Hide')}">${I.x}</button></div>`; el.querySelector('.x').onclick = off;
   }
 }

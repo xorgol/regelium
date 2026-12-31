@@ -1,4 +1,6 @@
-# Oathkeep
+# Biancardo
+
+Named after the carroccio of medieval Parma, the white war cart its militia rallied around. (The game was first called Oathkeep; the web address and saved-game keys still use that name.)
 
 An original medieval real-time strategy game for one player, built for phones first. The opening mode is regicide: every realm has one lord, and a realm falls when its lord does. The four realms come from the history of the Parma area: the Commune, the Pallavicino, the Rossi and the Landi. The lords and seats are real; the war and the troops are invented.
 
@@ -24,3 +26,7 @@ To install it on a phone, host this folder on any static **https** site, open it
 | `src/net.js`, `src/dmath.js` | Rooms, lockstep, reconnecting; maths that is identical in every browser |
 | `src/art.js`, `src/render.js` | Sprites, camera, fog, minimap |
 | `src/ui.js`, `src/main.js` | Touch, mouse and keyboard input, HUD, menus, saving |
+
+## Languages
+
+English, Italian and Parmigiano. The English text in the code is the key; translations are in `src/lang-it.js` and `src/lang-pr.js`, and a test fails if a line is missing. The Parmigiano is a draft in the spelling taught by the [Consulta per il dialetto parmigiano](https://consultadialettoparmigiano.it/); corrections from speakers are welcome.

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { atan2, cos, hypot, sin } from './dmath.js';
 import { TICK, RES, POP_MAX, AGES, UNITS, BLDS, TECHS, DECREES, DECREE_CD, CIVS, DIFFS, RCODE, RNAME, RATE, isMil } from './data.js';
 import { Pather, rectDist } from './path.js';
@@ -200,17 +201,17 @@ export function ageReady(G, p) { // two different buildings of the present age
 // why a button is unavailable, or null
 export function trainBlock(G, b, kind, key) {
   const p = G.P[b.o];
-  if (kind === 'unit') { const s = p.st[key]; if (s.age > p.age) return 'Needs the ' + AGES[s.age].name; return canPay(p, s.cost) ? null : 'Not enough resources'; }
+  if (kind === 'unit') { const s = p.st[key]; if (s.age > p.age) return tr('Needs the {x}', { x: AGES[s.age].name }); return canPay(p, s.cost) ? null : tr('Not enough resources'); }
   if (kind === 'tech') {
-    const t = TECHS[key]; if (p.tech[key]) return 'Done'; if (t.age > p.age) return 'Needs the ' + AGES[t.age].name;
-    if (t.req && !p.tech[t.req]) return 'Needs ' + TECHS[t.req].name;
-    if (G.blds.some(z => z.o === p.i && z.q.some(q => q.key === key))) return 'In progress';
-    return canPay(p, t.cost) ? null : 'Not enough resources';
+    const t = TECHS[key]; if (p.tech[key]) return tr('Done'); if (t.age > p.age) return tr('Needs the {x}', { x: AGES[t.age].name });
+    if (t.req && !p.tech[t.req]) return tr('Needs {x}', { x: TECHS[t.req].name });
+    if (G.blds.some(z => z.o === p.i && z.q.some(q => q.key === key))) return tr('In progress');
+    return canPay(p, t.cost) ? null : tr('Not enough resources');
   }
-  if (p.age >= 2) return 'Done';
-  if (G.blds.some(z => z.o === p.i && z.q.some(q => q.kind === 'age'))) return 'In progress';
-  const r = ageReady(G, p); if (r < 2) return `Needs 2 kinds of ${AGES[p.age].name} building (${r}/2)`;
-  return canPay(p, AGES[p.age + 1].cost) ? null : 'Not enough resources';
+  if (p.age >= 2) return tr('Done');
+  if (G.blds.some(z => z.o === p.i && z.q.some(q => q.kind === 'age'))) return tr('In progress');
+  const r = ageReady(G, p); if (r < 2) return tr('Needs 2 kinds of {x} building ({r}/2)', { x: AGES[p.age].name, r });
+  return canPay(p, AGES[p.age + 1].cost) ? null : tr('Not enough resources');
 }
 export function train(G, bid, kind, key) {
   const b = G.byId.get(bid); if (!b || !b.done || b.q.length >= 10 || trainBlock(G, b, kind, key)) return false;
@@ -297,7 +298,7 @@ export function ringBell(G, pi, on) {
   }
 }
 export const sovereignOf = (G, pi) => G.units.find(u => u.o === pi && u.t === 'sovereign');
-export function decreeBlock(G, pi) { const s = sovereignOf(G, pi), p = G.P[pi]; return !s ? 'No lord' : s.gar ? 'Your lord must be outside' : p.cd > G.tick ? `Ready in ${Math.ceil((p.cd - G.tick) * TICK)}s` : null; }
+export function decreeBlock(G, pi) { const s = sovereignOf(G, pi), p = G.P[pi]; return !s ? tr('No lord') : s.gar ? tr('Your lord must be outside') : p.cd > G.tick ? tr('Ready in {n}s', { n: Math.ceil((p.cd - G.tick) * TICK) }) : null; }
 export function decree(G, pi, k) {
   if (decreeBlock(G, pi)) return false; const s = sovereignOf(G, pi), p = G.P[pi]; p.cd = G.tick + DECREE_CD / TICK;
   const until = G.tick + DECREES[k].dur / TICK;
