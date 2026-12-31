@@ -6,7 +6,7 @@ import * as Snd from './audio.js';
 import { Host, Guest, cleanName, cleanCode } from './net.js';
 import { tr, setLang, guessLang, lang, LANGS } from './i18n.js';
 import { arms, iconURL, bldSprite, unitSprite, treeSprite } from './art.js';
-const $ = s => document.querySelector(s), KEY = 'oathkeep.save', WATCH = 'oathkeep.watch', ROOM = 'oathkeep.room', TAB = 'oathkeep.tab', scr = $('#screen');
+const $ = s => document.querySelector(s), KEY = 'oathkeep.save', WATCH = 'oathkeep.watch', EYES = 'oathkeep.eyes', ROOM = 'oathkeep.room', TAB = 'oathkeep.tab', scr = $('#screen');
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch { } } };
 const tab = { get() { try { return JSON.parse(sessionStorage.getItem(TAB)); } catch { return null; } }, set(m) { try { sessionStorage.setItem(TAB, JSON.stringify(m)); } catch { } }, del() { try { sessionStorage.removeItem(TAB); } catch { } } };
 let bye = false, was = null, G = null, running = false, speed = 1, acc = 0, last = 0, lastUI = 0, lastFog = 0, installEvt = null, lock = null, ended = false, net = null, room = null, invite = cleanCode(new URLSearchParams(location.search).get('join')), nick = '';
@@ -21,11 +21,12 @@ const onResize = () => { view.resize(); layout(); if (!G) hero(); }; addEventLis
 // This tab remembers what it is showing, so a refresh returns to it. The match
 // itself, or the seat in a shared one, is in local storage and outlives the tab.
 function save() {
-  if (G?.over || (!G && !room)) return; const at = net?.keep(); if (net && !at) return; if (!net) store.set(G.human < 0 ? WATCH : KEY, Sim.save(G)); else store.set(ROOM, JSON.stringify({ k: net.host ? 'host' : 'guest', t: Date.now(), game: !!G, at }));
-  tab.set({ k: !net ? (G.human < 0 ? 'watch' : 'solo') : net.host ? 'host' : 'guest', at, paused: !!G && !running, ...(G && { cam: { x: view.cam.x, y: view.cam.y, z: view.cam.z }, film: ui.film, speed: ui.speed }) });
+  if (G?.over || (!G && !room)) return; if (G?.human < 0 && view.eyes) store.set(EYES, JSON.stringify(view.eyes.keep())); const at = net?.keep(); if (net && !at) return; if (!net) store.set(G.human < 0 ? WATCH : KEY, Sim.save(G)); else store.set(ROOM, JSON.stringify({ k: net.host ? 'host' : 'guest', t: Date.now(), game: !!G, at }));
+  tab.set({ k: !net ? (G.human < 0 ? 'watch' : 'solo') : net.host ? 'host' : 'guest', at, paused: !!G && !running, ...(G && { cam: { x: view.cam.x, y: view.cam.y, z: view.cam.z }, film: ui.film, speed: ui.speed, eye: ui.eye, lens: ui.lens }) });
 }
+function notes() { try { return JSON.parse(store.get(EYES)); } catch { return null; } } // what each power had seen, for a spectator who comes back
 function lastRoom() { try { const m = JSON.parse(store.get(ROOM)); return m?.at?.code && m.game && Date.now() - m.t < 6e5 ? m : null; } catch { return null; } } // the relay holds a room for ten minutes
-function look(m) { if (!m?.cam) return; Object.assign(view.cam, m.cam); ui.glide = null; if (G.human < 0) { ui.film = m.film; ui.speed = m.speed || 1; } }
+function look(m) { if (!m?.cam) return; Object.assign(view.cam, m.cam); ui.glide = null; if (G.human < 0) { ui.film = m.film; ui.speed = m.speed || 1; ui.eye = G.P[m.eye] && !G.P[m.eye].calm ? m.eye : 0; ui.lens = !!m.lens; ui.aim(); view.fogStep(true); ui.refresh(true); } }
 function reopen(m) {
   try {
     if (m.k === 'solo' || m.k === 'watch') { const s = store.get(m.k === 'solo' ? KEY : WATCH); if (!s) return false; begin(Sim.load(s)); look(m); if (m.paused) { running = false; pauseMenu(); } return true; }
@@ -33,7 +34,7 @@ function reopen(m) {
   } catch (err) { console.error(err); net?.leave(); net = null; if (m.k === 'solo') store.del(KEY); if (m.k === 'watch') store.del(WATCH); return false; }
 }
 async function awake(on) { try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch { } }
-function begin(g) { G = g; ended = false; scr.innerHTML = ''; $('#hud').hidden = false; view.resize(); view.attach(G); ui.attach(G); const s = G.P[Math.max(0, G.human)].start; fallen = false; view.cam.z = innerWidth < 700 ? .8 : 1; layout(); view.look(s.x, s.y); running = true; acc = 0; last = performance.now(); awake(true); save(); }
+function begin(g) { G = g; ended = false; scr.innerHTML = ''; $('#hud').hidden = false; view.resize(); view.attach(G, G.human < 0 ? notes() : null); ui.attach(G); const s = G.P[Math.max(0, G.human)].start; fallen = false; view.cam.z = innerWidth < 700 ? .8 : 1; layout(); view.look(s.x, s.y); running = true; acc = 0; last = performance.now(); awake(true); save(); }
 let fallen = false, fallAt = null;
 function start() { store.set('oathkeep.opt', JSON.stringify(opt)); store.del(KEY); begin(Sim.newGame({ ...opt, seed: (Math.random() * 2 ** 31) | 0 })); const s = SCENS[opt.scen]; if (s) { running = false; return card(`<p class="note">${s.year}</p><h2>${s.name}</h2><p>${s.brief}</p><p><b>${s.goal}</b></p><button class="big" data-a="resume">${tr('To arms')}</button>`); } ui.toast(tr('{r} rules {n}. Protect your lord.', { r: G.P[0].ruler, n: G.P[0].name }), 'good'); }
 function watch() { store.set('oathkeep.opt', JSON.stringify(opt)); begin(Sim.newGame({ ...opt, spectate: true, seed: (Math.random() * 2 ** 31) | 0 })); view.cam.z = innerWidth < 700 ? .62 : .85; view.look(G.P[0].start.x, G.P[0].start.y); ui.toast(tr('The camera follows the fighting until you move it. Tap a shield to visit a power.')); }
@@ -42,14 +43,14 @@ function pause() { if (!G || G.over) return; if (net) return netMenu(); running 
 
 function events() {
   for (const e of G.ev) {
-    view.event(e); const near = e.x === undefined || (() => { const [x, y] = view.toScreen(e.x, e.y); return x > -80 && y > -80 && x < view.w + 80 && y < view.h + 80 && (G.human < 0 || G.vis[(e.y | 0) * G.n + (e.x | 0)]); })(), me = e.o === G.human;
+    view.event(e); const near = e.x === undefined || (() => { const [x, y] = view.toScreen(e.x, e.y); return x > -80 && y > -80 && x < view.w + 80 && y < view.h + 80 && view.sees(e); })(), me = e.o === G.human;
     if (G.human < 0) { if (e.e === 'alert') ui.action(e.x, e.y, false, e.o); else if (e.e === 'news' && e.k === 'join') ui.action(G.P[e.o].start.x, G.P[e.o].start.y); else if (e.e === 'fall') ui.action(...(fallAt || [G.P[e.o].start.x, G.P[e.o].start.y]), true); if (e.e === 'die' && e.t === 'sovereign') fallAt = [e.x, e.y]; }
     if (e.e === 'alert') { if (me) { Snd.play('alert'); view.pings.push({ x: e.x, y: e.y, t: performance.now() }); ui.toast(e.t === 'sovereign' ? tr('Your lord is under attack!') : e.t === 'settler' ? tr('Your settlers are under attack') : BLDS[e.t] ? tr('Your {x} is under attack', { x: BLDS[e.t].name.toLowerCase() }) : tr('Your troops are under attack'), 'bad', [e.x, e.y]); } }
     else if (e.e === 'age') { ui.toast(me ? tr('You have reached the {a}', { a: AGES[e.age].name }) : tr('{n} has reached the {a}', { n: G.P[e.o].name, a: AGES[e.age].name }), me ? 'good' : ''); if (me) Snd.play('age'); }
     else if (e.e === 'tech') { if (me) { ui.toast(tr('{x} researched', { x: TECHS[e.k].name }), 'good'); Snd.play('tech'); } }
     else if (e.e === 'built') { if (me) { Snd.play('built'); if (e.t !== 'wall') ui.toast(tr('{x} finished', { x: BLDS[e.t].name }), '', [e.x, e.y]); } }
     else if (e.e === 'trained') { if (me) Snd.play('trained'); }
-    else if (e.e === 'march') { if (e.to === G.human) { Snd.play('march'); ui.toast(tr('{n} is marching on you', { n: G.P[e.o].name }), 'bad'); } else if (G.human < 0) { Snd.play('march'); ui.toast(tr('{n} marches on {m}', { n: G.P[e.o].name, m: G.P[e.to].name }), '', G.units.filter(u => u.o === e.o && u.t !== 'settler' && !u.gar).map(u => [u.x, u.y])[0]); } }
+    else if (e.e === 'march') { if (e.to === G.human) { Snd.play('march'); ui.toast(tr('{n} is marching on you', { n: G.P[e.o].name }), 'bad'); } else if (G.human < 0 && (!ui.lens || e.o === ui.eye || e.to === ui.eye)) { Snd.play('march'); ui.toast(tr('{n} marches on {m}', { n: G.P[e.o].name, m: G.P[e.to].name }), '', G.units.filter(u => u.o === e.o && u.t !== 'settler' && !u.gar).map(u => [u.x, u.y])[0]); } }
     else if (e.e === 'fall') { if (me && net && !G.over) { fallen = true; setTimeout(fallenCard, 2200); } Snd.play('fall'); ui.toast(tr('{r} has fallen. {n} is no more.', { r: G.P[e.o].ruler, n: G.P[e.o].name }), me ? 'bad' : 'good'); }
     else if (e.e === 'news' && e.k === 'mad') { if (e.by === G.human) { ui.toast(tr('{n} takes up arms against you', { n: G.P[e.o].name }), 'bad'); Snd.play('march'); } }
     else if (e.e === 'news' && e.k === 'join') { const n = G.P[e.o].name, mine = e.to === G.human, lost = e.from === G.human; ui.toast(mine ? tr('{n} joins you and will pay you tribute', { n }) : lost ? tr('{m} has taken {n} from you', { n, m: G.P[e.to].name }) : tr('{n} now answers to {m}', { n, m: G.P[e.to].name }), mine ? 'good' : lost ? 'bad' : '', [G.P[e.o].start.x, G.P[e.o].start.y]); if (mine) Snd.play('age'); else if (lost) Snd.play('alert'); }
@@ -68,7 +69,7 @@ function events() {
 function loop(now) {
   requestAnimationFrame(loop); if (!G) return; const dt = Math.min(.25, (now - last) / 1000); last = now;
   if (net) { if (running && !G.over) net.pump(dt); if (!G) return; } else if (running && !G.over) { acc += dt * (G.human < 0 ? ui.speed : speed); let k = 0; while (acc >= TICK && k++ < (G.human < 0 ? 12 : 6)) { for (const l of [G.units, G.wild]) for (const u of l) { u._x = u.x; u._y = u.y; } Sim.step(G); acc -= TICK; } if (acc > TICK) acc = 0; if (G.ev.length) events(); }
-  if (now - lastFog > 100) { lastFog = now; view.fogStep(); if ((view.mt = !view.mt)) view.miniStep(); } ui.frame(dt); if (now - lastUI > 200) { lastUI = now; ui.refresh(); }
+  if (now - lastFog > 100) { lastFog = now; view.eyes?.look(G); view.fogStep(); if ((view.mt = !view.mt)) view.miniStep(); } ui.frame(dt); if (now - lastUI > 200) { lastUI = now; ui.refresh(); }
   view.draw(ui, running ? Math.min(1, net ? net.alpha : acc / TICK) : 1, now); view.drawMini(now);
   if (G.over && !ended) { ended = true; netWait([], 0); tab.del(); store.del(net ? ROOM : G.human < 0 ? WATCH : KEY); awake(false); ui.select([]); setTimeout(endScreen, 2200); }
 }

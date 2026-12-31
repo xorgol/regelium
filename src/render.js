@@ -1,3 +1,4 @@
+import { Eyes } from './eyes.js';
 import { BLDS, UNITS, COLORS, TICK, MAPS } from './data.js';
 import { stat, center } from './sim.js';
 import { TW, TH, INK, VELLUM, LEAF, unitSprite, bldSprite, treeSprite, resSprite, peakSprite, wildSprite, carcass, stump } from './art.js';
@@ -11,11 +12,11 @@ const FLAT = ['#aebb7c', '#bcc07a', '#c0a673', '#7fa9b3', '#d9c795', '#8f8a78', 
 
 export class View {
   constructor(cv, mini) { this.cv = cv; this.g = cv.getContext('2d', { alpha: false }); this.mini = mini; this.mg = mini.getContext('2d'); this.cam = { x: 0, y: 0, z: 1 }; this.fx = []; this.stumps = []; this.pings = []; this.resize(); }
-  attach(G) {
-    this.G = G; const n = G.n, v = VIEWS[MAPS[G.opts.map]?.view], at = v && toGrid(v, n); this.names = v && n !== MAPS[G.opts.map].n ? [] : v ? [...v.marks.map(([k, ...q]) => [k, ...at(q), 0]), ...v.rivers.map(([k, ...q]) => [k, ...at(q), 1]), ...(G.marks || []).map(m => [...m, 0])] : []; this.chunks = new Map(); this.base = new Map(); this.fx = []; this.stumps = []; this.pings = [];
+  attach(G, notes) {
+    this.G = G; this.eyes = G.human < 0 ? new Eyes(G, notes) : null; const n = G.n, v = VIEWS[MAPS[G.opts.map]?.view], at = v && toGrid(v, n); this.names = v && n !== MAPS[G.opts.map].n ? [] : v ? [...v.marks.map(([k, ...q]) => [k, ...at(q), 0]), ...v.rivers.map(([k, ...q]) => [k, ...at(q), 1]), ...(G.marks || []).map(m => [...m, 0])] : []; this.chunks = new Map(); this.base = new Map(); this.fx = []; this.stumps = []; this.pings = [];
     const mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
     this.fog = mk(); this.fg = this.fog.getContext('2d'); this.fd = this.fg.createImageData(n, n); this.fv = new Float32Array(n * n).fill(1);
-    for (let i = 0; i < n * n; i++) if (G.human < 0 || G.over) this.fv[i] = 0;
+    for (let i = 0; i < n * n; i++) if (this.all) this.fv[i] = 0;
     this.mm = mk(); this.mmg = this.mm.getContext('2d'); this.md = this.mmg.createImageData(n, n); this.fogStep(true); this.miniStep();
   }
   resize() { const d = this.dpr = Math.min(2, window.devicePixelRatio || 1); this.w = this.cv.clientWidth; this.h = this.cv.clientHeight; this.cv.width = this.w * d; this.cv.height = this.h * d; this.mini.width = this.mini.clientWidth * d; this.mini.height = this.mini.clientHeight * d; }
@@ -65,24 +66,32 @@ export class View {
     return c;
   }
   fogStep(now) {
-    const G = this.G, d = this.fd.data, v = this.fv, all = G.human < 0 || G.over || !G.P[G.human].alive;
+    const vis = this.vis, exp = this.exp;
+    const G = this.G, d = this.fd.data, v = this.fv, all = this.all;
     // 0 in sight, .5 explored but out of sight (cold grey wash), 1 unmapped (vellum)
     for (let i = 0; i < v.length; i++) {
-      const t = all || G.vis[i] ? 0 : G.exp[i] ? .5 : 1, q = v[i], f = v[i] = now ? t : Math.abs(t - q) < .02 ? t : q + (t - q) * .35, k = Math.max(0, f * 2 - 1), w = 1 - h2(i, 3) * .035;
+      const t = all || vis[i] ? 0 : exp[i] ? .5 : 1, q = v[i], f = v[i] = now ? t : Math.abs(t - q) < .02 ? t : q + (t - q) * .35, k = Math.max(0, f * 2 - 1), w = 1 - h2(i, 3) * .035;
       d[i * 4] = 38 + (236 * w - 38) * k; d[i * 4 + 1] = 42 + (221 * w - 42) * k; d[i * 4 + 2] = 58 + (186 * w - 58) * k; d[i * 4 + 3] = 255 * (f < .5 ? f * 1.16 : .58 + .42 * k);
     }
     this.fg.putImageData(this.fd, 0, 0);
   }
   miniStep() {
-    const G = this.G, n = G.n, d = this.md.data, all = G.human < 0 || G.over || !G.P[G.human].alive, hx = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+    const vis = this.vis, exp = this.exp;
+    const G = this.G, n = G.n, d = this.md.data, all = this.all, hx = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
     this.pal ||= { f: FLAT.map(hx), r: [null, [84, 112, 58], [163, 38, 74], [240, 196, 60], [225, 222, 214]], c: COLORS.map(c => hx(c.base)) };
-    for (let i = 0; i < n * n; i++) { const e = all || G.exp[i], c = !e ? [226, 208, 170] : this.pal.r[G.res[i]] || this.pal.f[G.ter[i]], dim = e && !all && !G.vis[i], m = dim ? (c[0] + c[1] + c[2]) / 3 : 0; for (let j = 0; j < 3; j++) d[i * 4 + j] = dim ? (c[j] * .45 + m * .55) * .5 : c[j]; d[i * 4 + 3] = 255; }
+    for (let i = 0; i < n * n; i++) { const e = all || exp[i], c = !e ? [226, 208, 170] : this.pal.r[G.res[i]] || this.pal.f[G.ter[i]], dim = e && !all && !vis[i], m = dim ? (c[0] + c[1] + c[2]) / 3 : 0; for (let j = 0; j < 3; j++) d[i * 4 + j] = dim ? (c[j] * .45 + m * .55) * .5 : c[j]; d[i * 4 + 3] = 255; }
     const dot = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) { const i = ((y | 0) * n + (x | 0)) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; } };
-    for (const b of G.blds) if (all || b.o === G.human || b.seen) for (let j = 0; j < b.s; j++) for (let i = 0; i < b.s; i++) dot(b.x + i, b.y + j, this.pal.c[G.P[b.o].col]);
-    for (const u of G.units) if (!u.gar && (u.o === G.human || this.sees(u))) { const c = this.pal.c[G.P[u.o].col]; dot(u.x, u.y, c); dot(u.x + 1, u.y, c); }
+    for (const b of G.blds) if (all || this.knows(b)) for (let j = 0; j < b.s; j++) for (let i = 0; i < b.s; i++) dot(b.x + i, b.y + j, this.pal.c[G.P[b.o].col]);
+    for (const u of G.units) if (!u.gar && (u.o === this.lens || this.sees(u))) { const c = this.pal.c[G.P[u.o].col]; dot(u.x, u.y, c); dot(u.x + 1, u.y, c); }
     this.mmg.putImageData(this.md, 0, 0);
   }
-  sees(u) { const G = this.G; return G.human < 0 || G.over || !G.P[G.human].alive || G.vis[(u.y | 0) * G.n + (u.x | 0)]; }
+  sees(u) { return this.all || this.vis[(u.y | 0) * this.G.n + (u.x | 0)]; }
+  // whose eyes the map is drawn through: the player's own, or the power a spectator has picked (-1 shows everything)
+  get lens() { return this.G.human < 0 ? this.eyes?.who ?? -1 : this.G.human; }
+  get all() { const G = this.G, i = this.lens; return i < 0 || !!G.over || !G.P[i].alive; }
+  get vis() { return this.G.human < 0 ? this.eyes?.p[this.lens]?.vis || this.G.vis : this.G.vis; }
+  get exp() { return this.G.human < 0 ? this.eyes?.p[this.lens]?.exp || this.G.exp : this.G.exp; }
+  knows(b) { return b.o === this.lens || (this.G.human < 0 ? !!this.eyes?.p[this.lens]?.seen.has(b.id) : !!b.seen); }
   drawMini(now) {
     const g = this.mg, W = this.mini.width, H = this.mini.height, n = this.G.n, k = W / (2 * n), kk = H / (2 * n);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false; g.setTransform(k, kk, -k, kk, W / 2, 0); g.drawImage(this.mm, 0, 0);
@@ -92,33 +101,34 @@ export class View {
   miniToWorld(px, py) { const n = this.G.n, W = this.mini.clientWidth, H = this.mini.clientHeight, a = (px - W / 2) / (W / (2 * n)), b = py / (H / (2 * n)); return [(a + b) / 2, (b - a) / 2]; }
 
   draw(ui, al, now) {
+    const vis = this.vis, exp = this.exp, who = this.lens;
     const { g, G, cam: c } = this, n = G.n, k = c.z * this.dpr, ox = this.cv.width / 2 - c.x * k, oy = this.cv.height / 2 - c.y * k;
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e3d2a8'; g.fillRect(0, 0, this.cv.width, this.cv.height); g.setTransform(k, 0, 0, k, ox, oy); g.imageSmoothingEnabled = true;
     const L = c.x - this.w / 2 / c.z, R = c.x + this.w / 2 / c.z, T = c.y - this.h / 2 / c.z, B = c.y + this.h / 2 / c.z;
     this.ground(L, R, T, B, k);
     g.setTransform(32 * k, 16 * k, -32 * k, 16 * k, ox, oy); g.drawImage(this.fog, 0, 0); g.setTransform(k, 0, 0, k, ox, oy);
-    if (!(G.human < 0 || G.over || !G.P[G.human].alive)) this.sightLine(L, R, T, B);
+    if (!this.all) this.sightLine(L, R, T, B);
     const edge = (o, w, col) => { g.beginPath();[[-o, -o], [n + o, -o], [n + o, n + o], [-o, n + o]].forEach((p, i) => { const q = iso(...p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.lineWidth = w; g.strokeStyle = col; g.stroke(); }; edge(.12, 9, INK); edge(.12, 5, LEAF); edge(.7, 2, INK);
-    const all = G.human < 0 || G.over || !G.P[G.human].alive, put = (s, x, y) => g.drawImage(s.c, x - s.ox, y - s.oy, s.w, s.h), list = [];
-    for (const s of this.stumps) if (G.exp[s.t] || all) { const [a, b] = iso(s.t % n + .5, (s.t / n | 0) + .5); if (a > L - 20 && a < R + 20 && b > T - 20 && b < B + 20) put(stump(), a, b); }
+    const all = this.all, put = (s, x, y) => g.drawImage(s.c, x - s.ox, y - s.oy, s.w, s.h), list = [];
+    for (const s of this.stumps) if (exp[s.t] || all) { const [a, b] = iso(s.t % n + .5, (s.t / n | 0) + .5); if (a > L - 20 && a < R + 20 && b > T - 20 && b < B + 20) put(stump(), a, b); }
     // tiles on screen, by diagonal
     const t0 = Math.max(0, Math.floor(T / 16) - 1), t1 = Math.min(2 * n, Math.ceil((B + 80) / 16));
-    for (let s = t0; s < t1; s++) { const lo = Math.max(Math.ceil(L / 32) - 2, -(n - 1)), hi = Math.floor(R / 32) + 2; for (let d = lo; d <= hi; d++) { if ((s + d) & 1) continue; const x = (s + d) / 2, y = (s - d) / 2; if (x < 0 || y < 0 || x >= n || y >= n) continue; const t = y * n + x, r = G.ter[t] === PEAK ? this.massif(x, y) : G.res[t]; if (r && (all || G.exp[t])) list.push({ d: s + 1, r, t, x, y }); } }
-    for (const b of G.blds) { if (!(all || b.o === G.human || b.seen)) continue; const [a, y] = iso(b.x + b.s / 2, b.y + b.s / 2); if (a < L - 160 || a > R + 160 || y < T - 100 || y > B + 200) continue; list.push({ d: b.t === 'farm' ? -1 : b.x + b.y + b.s, b, a, y }); }
-    for (const u of G.units) { if (u.gar || !(u.o === G.human || this.sees(u))) continue; const x = u._x === undefined ? u.x : u._x + (u.x - u._x) * al, y = u._y === undefined ? u.y : u._y + (u.y - u._y) * al, [a, b] = iso(x, y); u._a = a; u._b = b; if (a < L - 50 || a > R + 50 || b < T - 20 || b > B + 70) continue; list.push({ d: x + y, u, a, y: b }); }
+    for (let s = t0; s < t1; s++) { const lo = Math.max(Math.ceil(L / 32) - 2, -(n - 1)), hi = Math.floor(R / 32) + 2; for (let d = lo; d <= hi; d++) { if ((s + d) & 1) continue; const x = (s + d) / 2, y = (s - d) / 2; if (x < 0 || y < 0 || x >= n || y >= n) continue; const t = y * n + x, r = G.ter[t] === PEAK ? this.massif(x, y) : G.res[t]; if (r && (all || exp[t])) list.push({ d: s + 1, r, t, x, y }); } }
+    for (const b of G.blds) { if (!(all || this.knows(b))) continue; const [a, y] = iso(b.x + b.s / 2, b.y + b.s / 2); if (a < L - 160 || a > R + 160 || y < T - 100 || y > B + 200) continue; list.push({ d: b.t === 'farm' ? -1 : b.x + b.y + b.s, b, a, y }); }
+    for (const u of G.units) { if (u.gar || !(u.o === this.lens || this.sees(u))) continue; const x = u._x === undefined ? u.x : u._x + (u.x - u._x) * al, y = u._y === undefined ? u.y : u._y + (u.y - u._y) * al, [a, b] = iso(x, y); u._a = a; u._b = b; if (a < L - 50 || a > R + 50 || b < T - 20 || b > B + 70) continue; list.push({ d: x + y, u, a, y: b }); }
     for (const w of G.wild) { if (!this.sees(w)) continue; const x = w._x === undefined ? w.x : w._x + (w.x - w._x) * al, y = w._y === undefined ? w.y : w._y + (w.y - w._y) * al, [a, b] = iso(x, y); if (a > L - 50 && a < R + 50 && b > T - 20 && b < B + 60) list.push({ d: x + y, w, a, y: b }); }
     list.sort((p, q) => p.d - q.d); const tf = G.tick + al, over = [];
     for (const e of list) {
-      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !G.vis[e.t]; if (dim) g.globalAlpha = .45; put(G.meat[e.t] ? carcass(G.meat[e.t]) : e.r > 4 ? peakSprite((v * 4096 & 7) + (e.r === 6 ? 8 : 0)) : e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, e.r === 5 ? b - 16 : b + 2); g.globalAlpha = 1; }
+      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !vis[e.t]; if (dim) g.globalAlpha = .45; put(G.meat[e.t] ? carcass(G.meat[e.t]) : e.r > 4 ? peakSprite((v * 4096 & 7) + (e.r === 6 ? 8 : 0)) : e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, e.r === 5 ? b - 16 : b + 2); g.globalAlpha = 1; }
       else if (e.w) {
         const w = e.w, s = wildSprite(w.t, w.act === 'walk' ? ((now / (w.run ? 70 : 150) + w.id) | 0) % 6 : w.at > 0 && tf - w.at < 5 ? 7 : w.wait > 3 ? 6 : 0); if (w.dx - w.dy < 0) { g.save(); g.translate(e.a, 0); g.scale(-1, 1); put(s, 0, e.y); g.restore(); } else put(s, e.a, e.y);
       } else if (e.b) {
-        const b = e.b, m = stat(G, b).hp, sel = ui.sel.has(b.id), P = G.P[b.o], dim = !all && b.o !== G.human && !G.vis[(b.y + (b.s >> 1)) * n + b.x + (b.s >> 1)];
+        const b = e.b, m = stat(G, b).hp, sel = ui.sel.has(b.id), P = G.P[b.o], dim = !all && b.o !== who && !vis[(b.y + (b.s >> 1)) * n + b.x + (b.s >> 1)];
         if (sel) { const q = [[0, 0], [b.s, 0], [b.s, b.s], [0, b.s]].map(p => iso(b.x + p[0], b.y + p[1])); g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.6; g.strokeStyle = '#fff6d8'; g.stroke(); }
         const [a, y] = iso(b.x, b.y); if (dim) g.globalAlpha = .45; put(bldSprite(b.look || b.t, P.col, b.done ? 3 : Math.min(2, b.prog * 3 | 0)), a, y); g.globalAlpha = 1;
         if (b.done && b.hp < m * .6 && !dim && b.t !== 'wall') for (let i = 0; i < (b.hp < m * .3 ? 4 : 2) * (b.s > 2 ? 1.5 : 1); i++) this.flame(e.a + (h2(b.id, i) - .5) * b.s * 34, e.y - 14 - h2(b.id, i, 4) * b.s * 14, now + i * 210, .7 + b.s * .16);
         if (sel || (b.hp < m && G.tick - (b.hurt || -99) < 60) || !b.done) over.push([e.a, y - (b.s > 3 ? 90 : 46), b.done ? b.hp / m : b.prog, b.s * 15, !b.done]);
-        if (b.gar.length && b.o === G.human) over.push([e.a, y - (b.s > 3 ? 102 : 58), -b.gar.length]);
+        if (b.gar.length && b.o === who) over.push([e.a, y - (b.s > 3 ? 102 : 58), -b.gar.length]);
       } else {
         const u = e.u, P = G.P[u.o], back = u.dx + u.dy < -.15, left = u.dx - u.dy < 0; let an = 'idle', f = 0;
         if (u.act === 'walk') { an = 'walk'; f = ((now / 1000 * stat(G, u).spd * 11 + u.id) | 0) % 6; }
@@ -131,7 +141,7 @@ export class View {
         const m = stat(G, u).hp; if ((ui.sel.has(u.id) && (u.hp < m || ui.sel.size < 9)) || (u.hp < m && G.tick - (u.hurt || -99) < 50)) over.push([e.a, e.y - (UNITS[u.t].tags.includes('cav') ? 50 : 38), u.hp / m, 11]);
       }
     }
-    for (const p of G.proj) { const q = Math.min(1, (p.t + al * TICK) / p.dur), X = p.x + (p.tx - p.x) * q, Y = p.y + (p.ty - p.y) * q; if (!all && !G.vis[(Y | 0) * n + (X | 0)]) continue; const hh = Math.sin(q * Math.PI) * (p.aoe ? 70 : 20) + (1 - q) * p.z * 34 + 8, [a, b] = iso(X, Y); if (p.aoe) { g.fillStyle = '#8d8677'; g.beginPath(); g.arc(a, b - hh, 5, 0, 7); g.fill(); g.lineWidth = 1.4; g.strokeStyle = INK; g.stroke(); } else { const [da, db] = iso(p.tx - p.x, p.ty - p.y), l = Math.hypot(da, db) || 1, sl = -Math.cos(q * Math.PI) * .5; g.lineWidth = 1.7; g.strokeStyle = INK; g.beginPath(); g.moveTo(a, b - hh); g.lineTo(a - da / l * 11, b - hh - (db / l - sl * .8) * 11); g.stroke(); } }
+    for (const p of G.proj) { const q = Math.min(1, (p.t + al * TICK) / p.dur), X = p.x + (p.tx - p.x) * q, Y = p.y + (p.ty - p.y) * q; if (!all && !vis[(Y | 0) * n + (X | 0)]) continue; const hh = Math.sin(q * Math.PI) * (p.aoe ? 70 : 20) + (1 - q) * p.z * 34 + 8, [a, b] = iso(X, Y); if (p.aoe) { g.fillStyle = '#8d8677'; g.beginPath(); g.arc(a, b - hh, 5, 0, 7); g.fill(); g.lineWidth = 1.4; g.strokeStyle = INK; g.stroke(); } else { const [da, db] = iso(p.tx - p.x, p.ty - p.y), l = Math.hypot(da, db) || 1, sl = -Math.cos(q * Math.PI) * .5; g.lineWidth = 1.7; g.strokeStyle = INK; g.beginPath(); g.moveTo(a, b - hh); g.lineTo(a - da / l * 11, b - hh - (db / l - sl * .8) * 11); g.stroke(); } }
     this.effects(g, now, all); this.lettering(g, L, R, T, B, k);
     for (const [a, y, f, w, bld] of over) { if (f < 0) { g.fillStyle = INK; g.font = '700 13px Georgia,serif'; g.textAlign = 'center'; g.beginPath(); g.arc(a, y, 9, 0, 7); g.fill(); g.fillStyle = LEAF; g.fillText(-f, a, y + 4.5); continue; } g.fillStyle = INK; g.fillRect(a - w - 1.5, y - 1.5, w * 2 + 3, 6); g.fillStyle = bld ? LEAF : f > .55 ? '#7fae45' : f > .28 ? '#e3a02c' : '#d3301b'; g.fillRect(a - w, y, w * 2 * Math.max(0, f), 3); }
     if (ui.rally) { const [a, b] = iso(ui.rally.x, ui.rally.y); g.lineWidth = 2.4; g.strokeStyle = INK; g.beginPath(); g.moveTo(a, b); g.lineTo(a, b - 28); g.stroke(); g.fillStyle = COLORS[G.P[Math.max(0, G.human)].col].base; g.beginPath(); g.moveTo(a, b - 28); g.lineTo(a + 17, b - 22); g.lineTo(a, b - 15); g.closePath(); g.fill(); g.lineWidth = 1.2; g.stroke(); }
@@ -141,7 +151,7 @@ export class View {
   }
   // ink contour around everything your people can see right now
   sightLine(L, R, T, B) {
-    const { g, G } = this, n = G.n, v = (x, y) => (x >= 0 && y >= 0 && x < n && y < n && G.vis[y * n + x] ? 1 : 0); g.beginPath();
+    const { g, G } = this, n = G.n, vis = this.vis, v = (x, y) => (x >= 0 && y >= 0 && x < n && y < n && vis[y * n + x] ? 1 : 0); g.beginPath();
     for (let s = Math.max(-1, Math.floor(T / 16) - 2); s < Math.min(2 * n, Math.ceil(B / 16) + 1); s++) for (let d = Math.max(Math.ceil(L / 32) - 2, -n); d <= Math.min(n, Math.floor(R / 32) + 2); d++) {
       if ((s + d) & 1) continue; const x = (s + d) / 2, y = (s - d) / 2, m = v(x, y) | v(x + 1, y) << 1 | v(x + 1, y + 1) << 2 | v(x, y + 1) << 3; if (!m || m === 15) continue;
       const N = [x + 1, y + .5], E = [x + 1.5, y + 1], S = [x + 1, y + 1.5], W = [x + .5, y + 1], seg = (a, b) => { g.moveTo(...iso(...a)); g.lineTo(...iso(...b)); };
@@ -152,9 +162,9 @@ export class View {
   flame(x, y, t, s) { const g = this.g, w = Math.sin(t / 90) * 2; for (const [k, c] of [[1, '#d3451b'], [.62, '#f0902c'], [.32, '#fde08a']]) { const h = (15 + Math.sin(t / 70) * 3) * s * k, r = 6 * s * k; g.beginPath(); g.moveTo(x - r, y); g.quadraticCurveTo(x - r, y - h * .5, x + w * k, y - h); g.quadraticCurveTo(x + r, y - h * .5, x + r, y); g.quadraticCurveTo(x, y + r * .7, x - r, y); g.fillStyle = c; g.fill(); if (k === 1) { g.lineWidth = 1; g.strokeStyle = INK; g.stroke(); } } }
   add(e) { e.t0 = performance.now(); this.fx.push(e); if (this.fx.length > 160) this.fx.shift(); }
   event(e) {
-    const vis = e.x === undefined || this.G.human < 0 || this.G.vis[(e.y | 0) * this.G.n + (e.x | 0)];
+    const vis = e.x === undefined || this.all || this.vis[(e.y | 0) * this.G.n + (e.x | 0)];
     if (e.e === 'gone' && e.r === 'wood') { this.stumps.push({ t: e.tile }); if (this.stumps.length > 250) this.stumps.shift(); }
-    if (e.e === 'pay' && (e.o === this.G.human || this.G.human < 0)) this.add({ ...e });
+    if (e.e === 'pay' && (e.o === this.lens || this.lens < 0)) this.add({ ...e });
     if (vis && ['die', 'collapse', 'boom', 'decree', 'heal'].includes(e.e)) this.add({ ...e, col: e.o !== undefined ? this.G.P[e.o].col : 0 });
   }
   massif(x, y) { // four high tiles make one mountain, drawn from the front one; leftovers are foothills

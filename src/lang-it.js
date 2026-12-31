@@ -301,4 +301,7 @@ export default {
   "The guards of {n} are beaten, but its castle or tower holds. Besiege it!": "Le guardie di {n} sono battute, ma il castello o la torre resiste. Assedia!",
   "You can choose at set-up whether village castles must be besieged. If so, a village only yields once its guards are beaten and every castle or tower in it is down to a quarter of its strength.": "Prima della partita puoi scegliere se i castelli dei villaggi vanno assediati. In quel caso un villaggio cede solo quando le guardie sono battute e ogni castello o torre è ridotto a un quarto della sua forza.",
   "Yields at {n}": "Cede a {n}",
+  "See through their eyes": "Guarda con i loro occhi",
+  "You see only what {n} sees": "Vedi solo quello che vede {n}",
+  "You see the whole map": "Vedi tutta la mappa",
 };

@@ -306,4 +306,7 @@ export default {
   "The guards of {n} are beaten, but its castle or tower holds. Besiege it!": "Il guärdi 'd {n} j én batùdi, mo al castél o la tòrra al tén dur. Asédia!",
   "You can choose at set-up whether village castles must be besieged. If so, a village only yields once its guards are beaten and every castle or tower in it is down to a quarter of its strength.": "Prìma 'd la partìda at pól sarnìr se i castéj di paéz i van asediè. Alóra un paéz al céda sól cuand il guärdi j én batùdi e tutt i castéj e il tòrri j én a un cuärt 'd la so fòrsa.",
   "Yields at {n}": "Al céda a {n}",
+  "See through their eyes": "Guärda con i so oc",
+  "You see only what {n} sees": "At veddi sól col ch'al véda {n}",
+  "You see the whole map": "At veddi tutta la mapa",
 };

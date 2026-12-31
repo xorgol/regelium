@@ -21,24 +21,28 @@ export class UI {
   labels() {
     $('#menuBtn').setAttribute('aria-label', tr('Pause and menu'));
     $('#res').innerHTML = RES.map(r => `<span title="${RES_NAME[r]}">${I[r]}<b data-res="${r}"></b></span>`).join('') + `<span id="pop" title="${tr('Population')}">${I.pop}<b></b></span><span class="age"></span>`;
-    if (this.G?.human < 0) { $('#quick').innerHTML = `<button data-q="film" aria-label="${tr('Follow the action')}">${I.film}</button>${this.hooks.online() ? '' : `<button data-q="speed" class="spd" aria-label="${tr('Speed')}"></button>`}` + this.G.P.filter(p => !p.calm).map(p => `<button data-q="p${p.i}" aria-label="${p.name}"><img alt="" src="${arms(p.civ)}"></button>`).join(''); return; }
+    if (this.G?.human < 0) { $('#quick').innerHTML = `<button data-q="film" aria-label="${tr('Follow the action')}">${I.film}</button><button data-q="lens" aria-label="${tr('See through their eyes')}">${I.eye}</button>${this.hooks.online() ? '' : `<button data-q="speed" class="spd" aria-label="${tr('Speed')}"></button>`}` + this.G.P.filter(p => !p.calm).map(p => `<button data-q="p${p.i}" aria-label="${p.name}"><img alt="" src="${arms(p.civ)}"></button>`).join(''); return; }
     $('#quick').innerHTML = `<button data-q="sov" aria-label="${tr('Go to your lord')}">${I.crown}</button><button data-q="idle" aria-label="${tr('Next idle settler')}">${I.idle}<b hidden></b></button><button data-q="army" aria-label="${tr('Select all troops')}">${I.army}</button><button data-q="lasso" aria-label="${tr('Drag a box to select')}">${I.lasso}</button>`;
   }
-  attach(G) { this.G = G; this.eye = 0; this.film = G.human < 0; this.glide = null; this.cut = 0; this.speed = 1; this.goalKey = ''; this.labels(); this.sel.clear(); this.place = this.mode = this.box = this.rally = null; this.sig = ''; this.vel = [0, 0]; $('#bar').hidden = true; $('#toasts').innerHTML = ''; this.coachInit(); this.refresh(true); }
+  attach(G) { this.G = G; this.eye = 0; this.film = G.human < 0; this.lens = false; this.glide = null; this.cut = 0; this.speed = 1; this.goalKey = ''; this.labels(); this.sel.clear(); this.place = this.mode = this.box = this.rally = null; this.sig = ''; this.vel = [0, 0]; $('#bar').hidden = true; $('#toasts').innerHTML = ''; this.coachInit(); this.refresh(true); }
   act(c) { return this.hooks.act(c); }
   get me() { return this.G.P[this.G.human < 0 ? this.eye : this.G.human]; }
   // --- watching: the camera cuts to the fighting, and wanders when it is quiet
   see(x, y) { const c = this.v.cam, from = [c.x, c.y]; this.v.look(x, y); this.glide = [c.x, c.y]; if (Math.hypot(c.x - from[0], c.y - from[1]) < 1800) [c.x, c.y] = from; this.cut = performance.now(); }
   seat(i) { const G = this.G, s = Sim.sovereignOf(G, i), h = s?.gar ? G.byId.get(s.gar) : s; return h ? Sim.center(h) : [G.P[i].start.x, G.P[i].start.y]; }
-  action(x, y, big, o) { if (this.film && performance.now() - this.cut > (big ? 1500 : 6000)) { this.see(x, y); if (o !== undefined && !this.G.P[o].calm) this.eye = o; } }
+  aim() { const y = this.v.eyes; if (y) { y.who = this.lens ? this.eye : -1; y.look(this.G); } } // whose sight the map shows
+  action(x, y, big, o) { if (this.lens && !this.v.sees({ x, y })) return; if (this.film && performance.now() - this.cut > (big ? 1500 : 6000)) { this.see(x, y); if (o !== undefined && !this.G.P[o].calm && !this.lens) this.eye = o; } }
   watch(q) {
-    if (q === 'speed') this.speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[this.speed]; else if (q === 'film') { this.film = !this.film; if (!this.film) this.glide = null; else this.toast(tr('The camera follows the fighting')); } else { this.eye = +q.slice(1); this.film = false; if (this.me.alive) this.see(...this.seat(this.eye)); }
+    if (q === 'speed') this.speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[this.speed]; else if (q === 'film') { this.film = !this.film; if (!this.film) this.glide = null; else this.toast(tr('The camera follows the fighting')); } else if (q === 'lens') {
+      this.lens = !this.lens; this.sel.clear(); this.aim(); const c = this.v.cam, [x, y] = this.v.toWorld(this.v.w / 2, this.v.h / 2); this.toast(this.lens ? tr('You see only what {n} sees', { n: this.me.name }) : tr('You see the whole map'));
+      if (this.lens && this.me.alive && !this.v.sees({ x: Math.max(0, Math.min(this.G.n - 1, x)), y: Math.max(0, Math.min(this.G.n - 1, y)) })) this.see(...this.seat(this.eye));
+    } else { const was = this.eye; this.eye = +q.slice(1); if (this.lens && was !== this.eye) { this.sel.clear(); $('#toasts').innerHTML = ''; this.toast(tr('You see only what {n} sees', { n: this.me.name })); } this.aim(); this.film = false; if (this.me.alive) this.see(...this.seat(this.eye)); }
     play('tap'); this.refresh(true);
   }
   watchFrame(dt) {
     const c = this.v.cam; if (this.moved) { this.film = false; this.glide = null; }
     if (this.glide) { const f = 1 - Math.pow(.04, dt); c.x += (this.glide[0] - c.x) * f; c.y += (this.glide[1] - c.y) * f; if (Math.hypot(this.glide[0] - c.x, this.glide[1] - c.y) < 3) this.glide = null; }
-    if (this.film && performance.now() - this.cut > 14000 && !this.G.over) { const l = this.G.P.filter(p => p.alive && !p.calm); this.turn = ((this.turn || 0) + 1) % l.length; this.eye = l[this.turn].i; this.see(...this.seat(this.eye)); }
+    if (this.film && performance.now() - this.cut > 14000 && !this.G.over) { const l = this.G.P.filter(p => p.alive && !p.calm); this.turn = ((this.turn || 0) + 1) % l.length; if (!this.lens) this.eye = l[this.turn].i; else if (!this.me.alive) return; this.see(...this.seat(this.eye)); }
     this.moved = false;
   }
   ents() { const out = []; for (const id of this.sel) { const e = this.G.byId.get(id); if (e && !(e.k === 'u' && e.gar)) out.push(e); else this.sel.delete(id); } return out; }
@@ -52,7 +56,7 @@ export class UI {
     const G = this.G, v = this.v; let best = null, bs = touch ? 30 : 18;
     for (const u of G.units) { if (u.gar || u._a === undefined || !(u.o === G.human || v.sees(u))) continue; const [x, y] = v.toScreen(u.x, u.y), d = Math.hypot(x - sx, (y - 13 * v.cam.z - sy) * .85) - (foeFirst && u.o !== G.human ? 8 : 0); if (d < bs) { bs = d; best = u; } }
     if (best) return best; let bd = -1;
-    for (const b of G.blds) { if (!(b.o === G.human || b.seen || G.human < 0)) continue; const [x, y] = v.toScreen(b.x + b.s / 2, b.y + b.s / 2), z = v.cam.z, dx = Math.abs(sx - x) / z, dy = (sy - y) / z, [tx, ty] = v.toWorld(sx, sy); const foot = tx >= b.x && tx < b.x + b.s && ty >= b.y && ty < b.y + b.s, wall = b.t !== 'farm' && dx < b.s * 24 && dy < 0 && dy > -(b.s > 3 ? 85 : b.s > 1 ? 38 : 30); if ((foot || wall) && b.x + b.y + (b.t === 'farm' ? 0 : 1) > bd) { bd = b.x + b.y + 1; best = b; } }
+    for (const b of G.blds) { if (!(v.all || v.knows(b))) continue; const [x, y] = v.toScreen(b.x + b.s / 2, b.y + b.s / 2), z = v.cam.z, dx = Math.abs(sx - x) / z, dy = (sy - y) / z, [tx, ty] = v.toWorld(sx, sy); const foot = tx >= b.x && tx < b.x + b.s && ty >= b.y && ty < b.y + b.s, wall = b.t !== 'farm' && dx < b.s * 24 && dy < 0 && dy > -(b.s > 3 ? 85 : b.s > 1 ? 38 : 30); if ((foot || wall) && b.x + b.y + (b.t === 'farm' ? 0 : 1) > bd) { bd = b.x + b.y + 1; best = b; } }
     return best;
   }
   wildAt(sx, sy, touch) { const G = this.G, v = this.v; let best = null, bs = touch ? 32 : 20; for (const w of G.wild) { if (!v.sees(w)) continue; const [x, y] = v.toScreen(w.x, w.y), d = Math.hypot(x - sx, (y - 9 * v.cam.z - sy) * .85); if (d < bs) { bs = d; best = w; } } return best; }
@@ -91,7 +95,7 @@ export class UI {
   setRally(sx, sy) { const b = this.mine().filter(z => z.k === 'b'), [x, y] = this.v.toWorld(sx, sy), t = this.resAt(sx, sy), r = t >= 0 ? { x: t % this.G.n + .5, y: (t / this.G.n | 0) + .5 } : { x, y }; if (b.length) { this.act({ t: 'rally', ids: b.map(z => z.id), ...r }); this.rally = r; play('go'); } this.refresh(true); }
   boxSelect() { const [a, b, c, d] = this.box, x0 = Math.min(a, c), x1 = Math.max(a, c), y0 = Math.min(b, d), y1 = Math.max(b, d); let l = this.G.units.filter(u => { if (u.o !== this.G.human || u.gar) return false; const [x, y] = this.v.toScreen(u.x, u.y), q = y - 12 * this.v.cam.z; return x >= x0 && x <= x1 && q >= y0 && q <= y1; }); const mil = l.filter(u => isMil(u.t)); if (mil.length && l.filter(u => u.t === 'settler').length < mil.length * 2) l = mil; else if (mil.length) l = l.filter(u => u.t === 'settler'); else if (l.length > 1) l = l.filter(u => u.t !== 'sovereign'); this.box = null; if (l.length) this.select(l); }
   quick(q) {
-    const G = this.G; if (G.human < 0) { if (/^(film|speed|p\d)$/.test(q)) this.watch(q); return; }
+    const G = this.G; if (G.human < 0) { if (/^(film|speed|lens|p\d)$/.test(q)) this.watch(q); return; }
     if (q === 'sov') { const s = Sim.sovereignOf(G, G.human); if (!s) return; const h = s.gar && G.byId.get(s.gar); this.v.look(s.x, s.y); this.select([h || s]); }
     if (q === 'idle') { const l = this.idlers(); if (!l.length) return this.toast(tr('Every settler is working')); this.ii = ((this.ii || 0) + 1) % l.length; const u = l[this.ii]; this.v.look(u.x, u.y); this.select([u]); }
     if (q === 'army') { const l = G.units.filter(u => u.o === G.human && isMil(u.t) && !u.gar); if (!l.length) return this.toast(tr('You have no troops yet')); this.select(l); }
@@ -173,7 +177,7 @@ export class UI {
   watchBar() {
     const G = this.G, p = this.me, q = $('#quick'), men = G.units.filter(u => u.o === p.i), n = men.filter(u => isMil(u.t)).length, v = G.P.filter(z => z.liege === p.i).length, go = G.goal, ge = $('#goal'); ge.hidden = !!G.over;
     const s = go?.end ? Math.max(0, Math.ceil((go.end - G.tick) / 10)) : 0, t = `<b>${p.name}</b>${p.alive ? [tr('Troops: {n}', { n }), tr('Settlers: {n}', { n: men.filter(u => u.t === 'settler').length }), ...(v ? [tr('Villages: {n}', { n: v })] : []), ...(go && SCENS[G.opts.scen].war ? warHud(G, tr) : go ? [tr('Razed: {a} of {n}', { a: razed(G), n: go.n })] : []), ...(s && !SCENS[G.opts.scen].war ? [tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` })] : [])].join('<br>') : tr('Fallen')}`;
-    if (t !== this.goalKey) { this.goalKey = t; ge.innerHTML = t; } q.querySelector('[data-q=film]').classList.toggle('on', this.film); const sp = q.querySelector('.spd'); if (sp) sp.textContent = `${this.speed}×`;
+    if (t !== this.goalKey) { this.goalKey = t; ge.innerHTML = t; } q.querySelector('[data-q=film]').classList.toggle('on', this.film); q.querySelector('[data-q=lens]').classList.toggle('on', this.lens); const sp = q.querySelector('.spd'); if (sp) sp.textContent = `${this.speed}×`;
     for (const z of G.P) { const b = q.querySelector(`[data-q=p${z.i}]`); if (b) { b.classList.toggle('off', !z.alive); b.classList.toggle('on', z.i === this.eye); } }
   }
   status(e, m) {

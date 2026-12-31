@@ -609,13 +609,16 @@ function markSeen(G) {
   if (!G.viss[G.human]) return; const { vis, n } = G;
   for (const b of G.blds) if (!b.seen && b.o !== G.human) for (let j = 0; j < b.s && !b.seen; j++) for (let i = 0; i < b.s; i++) if (vis[(b.y + j) * n + b.x + i]) { b.seen = 1; break; }
 }
+export function sight(G, e, vis, exp) { // everything within sight of one unit or building
+  const n = G.n, [cx, cy] = center(e), r = e.k === 'b' && !e.done ? 2 : stat(G, e).los + (e.s || 0) / 2, r2 = r * r;
+  for (let y = Math.max(0, (cy - r) | 0); y <= Math.min(n - 1, cy + r); y++) for (let x = Math.max(0, (cx - r) | 0); x <= Math.min(n - 1, cx + r); x++)
+    if ((x + .5 - cx) ** 2 + (y + .5 - cy) ** 2 <= r2) { vis[y * n + x] = 1; exp[y * n + x] = 1; }
+}
 export function updateVis(G) {
-  const n = G.n; for (const i in G.viss) G.viss[i].fill(0);
+  for (const i in G.viss) G.viss[i].fill(0);
   for (const l of [G.units, G.blds]) for (const e of l) {
     const vis = G.viss[e.o]; if (!vis || (e.k === 'u' && e.gar)) continue;
-    const exp = G.exps[e.o], [cx, cy] = center(e), r = e.k === 'b' && !e.done ? 2 : stat(G, e).los + (e.s || 0) / 2, r2 = r * r;
-    for (let y = Math.max(0, (cy - r) | 0); y <= Math.min(n - 1, cy + r); y++) for (let x = Math.max(0, (cx - r) | 0); x <= Math.min(n - 1, cx + r); x++)
-      if ((x + .5 - cx) ** 2 + (y + .5 - cy) ** 2 <= r2) { vis[y * n + x] = 1; exp[y * n + x] = 1; }
+    sight(G, e, vis, G.exps[e.o]);
   }
   markSeen(G);
 }
