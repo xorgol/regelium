@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { newGame, step, save, load, checksum, kill, sovereignOf, findRes, apply, addBld, setOrder } from '../src/sim.js';
+import { MAPS } from '../src/data.js';
+import { PEAK, WATER } from '../src/map.js';
+const mk = (scen, o = {}) => newGame({ scen, civ: 'landi', foes: 3, map: 'heath', diff: 'knight', seed: 3, ...o });
+test('province map: every seat has goods, room and a way to the others', () => {
+  const C = ['parma', 'pallavicino', 'rossi', 'landi']; assert.deepEqual(Object.keys(MAPS).includes('siege'), false);
+  for (let seed = 1; seed <= 12; seed++) {
+    const G = newGame({ civ: C[seed % 4], foes: 1 + seed % 3, map: 'province', diff: 'knight', seed }), q = G.P[0].start; assert.ok(G.ter.includes(PEAK) && G.ter.includes(WATER));
+    for (const p of G.P) { const s = p.start; for (const r of ['wood', 'food', 'gold', 'stone']) assert.ok(findRes({ ...G, exps: {} }, { x: s.x, y: s.y, o: p.i }, r, s.x, s.y, 15) >= 0, `${seed} ${p.civ} ${r}`); if (p.i) assert.ok(G.pather.find(s.x + 2.5, s.y + 2.5, { x0: q.x - 2, y0: q.y - 2, x1: q.x + 2, y1: q.y + 2 }, .75, G.pass[p.i], 1e5).full, `${seed} ${p.civ} cut off`); }
+  }
+});
+test('battles: saved and reloaded matches stay identical', () => {
+  for (const s of ['borgo', 'siege']) { const G = mk(s), L = load(save(G)); assert.equal(L.P[1].name, G.P[1].name); for (let i = 0; i < 250; i++) { step(G); step(L); } assert.equal(checksum(G), checksum(L)); assert.equal(G.over, null); }
+});
+test('Borgo: razing the town wins, the cathedral cannot be harmed, losing the podestà loses', () => {
+  const G = mk('borgo'), d = G.blds.find(b => b.holy); assert.ok(d); assert.equal(apply(G, 0, { t: 'attack', id: d.id, ids: G.units.filter(u => !u.o).map(u => u.id) }), false);
+  G.P[1].ai = null; for (const i of [...G.goal.ids]) kill(G, G.byId.get(i), 0); for (let i = 0; i < 10; i++) step(G); assert.equal(G.over?.why, 'razed'); assert.ok(G.over.won); assert.ok(G.byId.has(d.id));
+  const H = mk('borgo'); kill(H, sovereignOf(H, 0), 1); assert.equal(H.over.won, false);
+});
+test('siege: Frederick rides out, holding out wins', () => {
+  const G = mk('siege'); G.P[1].ai = null; const cav = () => G.units.filter(u => u.o === 1 && u.t === 'lancer').length; assert.ok(cav());
+  for (const u of G.units.slice()) if (u.o === 1 && u.t !== 'lancer') { G.units.splice(G.units.indexOf(u), 1); G.byId.delete(u.id); }
+  G.tick = G.goal.end * .7 - 5; G.P[1].ai = { diff: 'squire', next: 1e9, wave: 99, every: 9, mode: 'grow', n: 0, troop: [] }; for (let i = 0; i < 12; i++) step(G); assert.equal(G.goal.hunt, 1); assert.equal(cav(), 0);
+  G.tick = G.goal.end - 5; for (let i = 0; i < 12; i++) step(G); assert.equal(G.over?.why, 'held');
+});
+test('a building site sealed off by trees does not trap settlers in an endless search', () => {
+  const G = newGame({ civ: 'parma', foes: 1, map: 'heath', diff: 'knight', seed: 2, spectate: true }), n = G.n, p = G.P[0], u = G.units.find(v => v.o === 0 && v.t === 'settler'); let at = null;
+  for (let y = 4; y < n - 8 && !at; y++) for (let x = 4; x < n - 8; x++) if (Math.hypot(x - p.start.x, y - p.start.y) > 14 && Math.hypot(x - G.P[1].start.x, y - G.P[1].start.y) > 14) { at = [x, y]; break; }
+  for (let j = -2; j < 5; j++) for (let i = -2; i < 5; i++) { const t = (at[1] + j) * n + at[0] + i, edge = i === -2 || j === -2 || i === 4 || j === 4; G.res[t] = edge ? 1 : 0; G.amt[t] = edge ? 999 : 0; G.ter[t] = 0; }
+  const b = addBld(G, 0, 'house', at[0], at[1], false); setOrder(u, { k: 'build', id: b.id }); let miss = 0; const find = G.pather.find.bind(G.pather); G.pather.find = (...a) => { const r = find(...a); if (!r.full) miss++; return r; };
+  for (let i = 0; i < 900; i++) { step(G); G.ev.length = 0; } assert.ok(!G.byId.has(b.id), 'given up'); assert.ok(miss < 40, 'failed searches: ' + miss);
+});

@@ -1,5 +1,6 @@
 import { RES, RES_NAME, UNITS, BLDS, BUILD_MENU, TECHS, AGES, DECREES, isMil } from './data.js';
 import * as Sim from './sim.js';
+import { razed } from './scen.js';
 import { iconURL } from './art.js';
 import { I } from './icons.js';
 import { play } from './audio.js';
@@ -136,6 +137,7 @@ export class UI {
   refresh(force) {
     const G = this.G, p = this.me; if (!G) return; for (const r of RES) $(`[data-res=${r}]`).textContent = Math.floor(p.res[r]);
     const pop = $('#pop'); pop.querySelector('b').textContent = `${p.pop}/${p.cap}`; pop.classList.toggle('full', p.pop >= p.cap); $('.age').textContent = innerWidth > 480 ? AGES[p.age].name : ['I', 'II', 'III'][p.age];
+    const go = G.goal, ge = $('#goal'); ge.hidden = !go || !!G.over; if (go) { const s = Math.max(0, Math.ceil((go.end - G.tick) / 10)), t = [tr('Razed: {a} of {n}', { a: razed(G), n: go.n }), go.end ? tr('Hold for {t}', { t: `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` }) : '', go.hunt ? tr('Frederick is away. Strike now!') : ''].join('|'); if (t !== this.goalKey) { this.goalKey = t; const [a, b, c] = t.split('|'); ge.innerHTML = `${b ? `<b>${b}</b>` : ''}${b ? a : `<b>${a}</b>`}${c ? `<br>${c}` : ''}`; } }
     const idle = this.idlers().length, ib = $('[data-q=idle]'), n = ib.querySelector('b'); n.hidden = !idle; n.textContent = idle; ib.classList.toggle('off', !idle); $('[data-q=lasso]').classList.toggle('on', !!this.lasso);
     const s = Sim.sovereignOf(G, G.human), sb = $('[data-q=sov]'); sb.classList.toggle('warn', !!s && ((G.tick - (s.hurt || -99) < 50) || (!s.gar && s.hp < Sim.stat(G, s).hp * .5))); sb.classList.toggle('on', !!s?.gar);
     this.coach(); if (this.place) return this.barState();
@@ -186,7 +188,7 @@ export class UI {
   }
 
   // ---------- first-match checklist ----------
-  coachInit() { let off = false; try { off = localStorage.getItem('oathkeep.coach') === 'off'; } catch { } this.coachOn = !off && !this.hooks.online() && this.G.human === 0 && this.G.tick < 3000; this.coachKey = ''; this.done = [0, 0, 0, 0]; }
+  coachInit() { let off = false; try { off = localStorage.getItem('oathkeep.coach') === 'off'; } catch { } this.coachOn = !off && !this.hooks.online() && !this.G.goal && this.G.human === 0 && this.G.tick < 3000; this.coachKey = ''; this.done = [0, 0, 0, 0]; }
   coach() {
     const el = $('#coach'); if (!this.coachOn) { el.hidden = true; return; } const G = this.G, mine = G.units.filter(u => !u.o), d = this.done; if (mine.filter(u => u.order?.k === 'gather').length > 4) d[0] = 1; if (G.blds.some(b => !b.o && b.q.length)) d[1] = 1; if (mine.some(u => u.t === 'sovereign' && u.gar)) d[2] = 1; if (G.blds.filter(b => !b.o && b.t === 'house').length > 2) d[3] = 1;
     const key = d.join(); if (key === this.coachKey) return; this.coachKey = key; const off = () => { this.coachOn = false; el.hidden = true; try { localStorage.setItem('oathkeep.coach', 'off'); } catch { } }; if (d.every(Boolean)) { off(); return this.toast(tr('Well begun. Now find the rival lord'), 'good'); }

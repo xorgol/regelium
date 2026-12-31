@@ -18,9 +18,11 @@ export function stepAI(G, p) {
   function builder(x, y) { // prefer idle or timber hands
     let b = null, bs = 1e9; for (const u of S) { if (u.gar || u.order?.k === 'build') continue; const c = hypot(u.x - x, u.y - y) + (!u.order ? -4 : u.order.r === 'wood' ? 0 : 5); if (c < bs) { bs = c; b = u; } } return b;
   }
+  // can this settler walk to a building of that size here?
+  const canReach = (u, t, s) => G.pather.find(u.x, u.y, { x0: s[0], y0: s[1], x1: s[0] + BLDS[t].s, y1: s[1] + BLDS[t].s }, .78, G.pass[p.i]).full;
   function build(t, cx, cy, rmin = 0, rmax = 12, margin = 1, crew = 1) {
-    if (BLDS[t].age > p.age || !canPay(p, p.st[t].cost)) return false; const s = spotNear(G, t, cx, cy, rmin, rmax, margin, p.i); if (!s) return false;
-    const u = builder(s[0], s[1]); if (!u) return false; const ids = [u.id]; for (let i = 1; i < crew; i++) { const v = S.find(z => !ids.includes(z.id) && !z.gar && z.order?.k !== 'build' && z.order?.r === 'wood'); if (v) ids.push(v.id); }
+    if (BLDS[t].age > p.age || !canPay(p, p.st[t].cost)) return false; let s, u;
+    for (let k = 0; ; k++) { const j = k * 4; s = spotNear(G, t, cx + (j && (rng(G) - .5) * j), cy + (j && (rng(G) - .5) * j), rmin, rmax, margin, p.i); u = s && builder(s[0], s[1]); if (!u) return false; if (canReach(u, t, s)) break; if (k > 1) return false; } const ids = [u.id]; for (let i = 1; i < crew; i++) { const v = S.find(z => !ids.includes(z.id) && !z.gar && z.order?.k !== 'build' && z.order?.r === 'wood'); if (v) ids.push(v.id); }
     return !!place(G, p.i, t, s[0], s[1], ids);
   }
   function sov() {
@@ -48,7 +50,7 @@ export function stepAI(G, p) {
   const assign = u => {
     for (const r of [...RES].sort((a, b) => need(b) - need(a))) {
       if (!W[r]) continue;
-      if (r === 'food') { const t = findRes(G, u, 'food', hx, hy, 13); if (t >= 0 && (G.wk.get(t) || 0) < 3) { cnt.food++; G.wk.set(t, (G.wk.get(t) || 0) + 1); return setOrder(u, { k: 'gather', r, tile: t }); } const f = freeFarm(G, p.i, hx, hy, 18); if (f) { f.wkr = u.id; cnt.food++; return setOrder(u, { k: 'farm', id: f.id }); } if (p.res.wood >= 60) { const s = spotNear(G, 'farm', hx, hy, 0, 13, 0, p.i); if (s && place(G, p.i, 'farm', s[0], s[1], [u.id])) { cnt.food++; return; } } continue; }
+      if (r === 'food') { const t = findRes(G, u, 'food', hx, hy, 13); if (t >= 0 && (G.wk.get(t) || 0) < 3) { cnt.food++; G.wk.set(t, (G.wk.get(t) || 0) + 1); return setOrder(u, { k: 'gather', r, tile: t }); } const f = freeFarm(G, p.i, hx, hy, 18); if (f) { f.wkr = u.id; cnt.food++; return setOrder(u, { k: 'farm', id: f.id }); } if (p.res.wood >= 60) { const s = spotNear(G, 'farm', hx, hy, 0, 13, 0, p.i); if (s && canReach(u, 'farm', s) && place(G, p.i, 'farm', s[0], s[1], [u.id])) { cnt.food++; return; } } continue; }
       const camp = blds.find(b => b.done && b.t !== 'hall' && BLDS[b.t].drop?.includes(r) && findRes(G, u, r, b.x + 1, b.y + 1, 6) >= 0), t = camp ? findRes(G, u, r, camp.x + 1, camp.y + 1, 8) : findRes(G, u, r, hx, hy, 24);
       if (t >= 0) { cnt[r]++; G.wk.set(t, (G.wk.get(t) || 0) + 1); return setOrder(u, { k: 'gather', r, tile: t }); }
     }

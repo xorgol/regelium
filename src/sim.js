@@ -1,21 +1,24 @@
 import { tr } from './i18n.js';
 import { atan2, cos, hypot, sin } from './dmath.js';
-import { TICK, RES, POP_MAX, AGES, UNITS, BLDS, TECHS, DECREES, DECREE_CD, CIVS, DIFFS, RCODE, RNAME, RATE, isMil } from './data.js';
+import { TICK, RES, POP_MAX, AGES, UNITS, BLDS, TECHS, DECREES, DECREE_CD, CIVS, DIFFS, RCODE, RNAME, RATE, isMil, MAPS, SCENS } from './data.js';
 import { Pather, rectDist } from './path.js';
-import { makeMap, rng, WATER } from './map.js';
+import { makeMap, rng, WATER, barred } from './map.js';
 import { stepAI, initAI } from './ai.js';
+import { setup, stepScen } from './scen.js';
 
 export const SIZE = { 2: 72, 3: 86, 4: 98 };
 const HC = 3; // spatial hash cell
 
 // ---------- setup ----------
+export function nameOf(G, p) { const w = SCENS[G.opts.scen]?.who[p.i], c = CIVS[p.civ]; p.name = (w || c).name + (p.nick ? ` (${p.nick})` : ''); p.ruler = w ? w.lead : c.ruler; }
 export function newGame(o) {
+  if (SCENS[o.scen]) o = { ...o, civ: 'parma', foes: 1, map: o.scen }; else if (o.scen) o = { ...o, scen: '' };
   const civs = Object.keys(CIVS), humans = o.humans || (o.spectate ? [] : [{ civ: o.civ }]), players = Math.max(1, humans.length) + o.foes;
-  const G = { v: 1, opts: o, rs: o.seed | 0, n: SIZE[players], tick: 0, P: [], units: [], blds: [], proj: [], nid: 1, ev: [], human: o.spectate ? -1 : 0, over: null };
-  const starts = makeMap(G, players);
-  const taken = humans.length ? humans.map(h => h.civ) : [o.civ], rest = civs.filter(c => !taken.includes(c));
+  const G = { v: 1, opts: o, rs: o.seed | 0, n: MAPS[o.map].n || SIZE[players], tick: 0, P: [], units: [], blds: [], proj: [], nid: 1, ev: [], human: o.spectate ? -1 : 0, over: null };
+  const taken = humans.length ? humans.map(h => h.civ) : [o.civ], rest = civs.filter(c => !taken.includes(c)), pick = i => taken[i] || (o.scen ? 'pallavicino' : rest.splice((rng(G) * rest.length) | 0, 1)[0]);
+  const early = MAPS[o.map].view ? Array.from({ length: players }, (_, i) => pick(i)) : null, starts = makeMap(G, players, early);
   for (let i = 0; i < players; i++) {
-    const hum = humans[i], civ = taken[i] || rest.splice((rng(G) * rest.length) | 0, 1)[0];
+    const hum = humans[i], civ = early ? early[i] : pick(i);
     G.P.push({
       i, civ, hum: !!hum, nick: hum?.nick || '', name: CIVS[civ].name + (hum?.nick ? ` (${hum.nick})` : ''), ruler: CIVS[civ].ruler, col: CIVS[civ].col, alive: true, age: 0, tech: {},
       res: { food: 500, wood: 500, gold: 200, stone: 200 }, price: { food: 100, wood: 100, stone: 130 },
@@ -28,25 +31,26 @@ export function newGame(o) {
     const s = p.start, f = s.front;
     addBld(G, p.i, 'hall', s.x - 2, s.y - 2, true);
     let kx = Math.round(s.x + cos(f) * 6.5) - 2, ky = Math.round(s.y + sin(f) * 6.5) - 2;
-    clearArea(G, kx - 1, ky - 1, 6); addBld(G, p.i, 'keep', kx, ky, true);
+    if (o.scen !== 'siege' || !p.i) { clearRect(G, kx - 1, ky - 1, 6); addBld(G, p.i, 'keep', kx, ky, true); } // Vittoria was a timber town
     for (const a of [2.1, -2.1]) {
       const h = spotNear(G, 'house', s.x + cos(f + a) * 5, s.y + sin(f + a) * 5);
       if (h) addBld(G, p.i, 'house', h[0], h[1], true);
     }
     for (let k = 0; k < 10; k++) spawn(G, p.i, 'settler', s.x + cos(k * .63) * 3.4, s.y + sin(k * .63) * 3.4);
     const kc = hypot(cos(f), sin(f)) && f + 1.2;
-    spawn(G, p.i, 'sovereign', s.x + cos(kc) * 4, s.y + sin(kc) * 4);
+    if (!o.scen || !p.i) spawn(G, p.i, 'sovereign', s.x + cos(kc) * 4, s.y + sin(kc) * 4);
     spawn(G, p.i, 'outrider', s.x + cos(f - 1.1) * 4.5, s.y + sin(f - 1.1) * 4.5);
     for (const d of [-.9, .9]) spawn(G, p.i, 'spearman', s.x + cos(f + d) * 4.6, s.y + sin(f + d) * 4.6);
     if (p.ai) initAI(G, p);
   }
+  if (o.scen) setup(G); for (const p of G.P) nameOf(G, p);
   recount(G); updateVis(G);
   return G;
 }
-function clearArea(G, x, y, s) {
+export function clearRect(G, x, y, s) {
   for (let j = y; j < y + s; j++) for (let i = x; i < x + s; i++) {
     if (i < 0 || j < 0 || i >= G.n || j >= G.n) continue;
-    const t = j * G.n + i; G.res[t] = 0; G.amt[t] = 0; if (G.ter[t] === WATER) G.ter[t] = 4;
+    const t = j * G.n + i; G.res[t] = 0; G.amt[t] = 0; if (barred(G.ter[t])) G.ter[t] = G.ter[t] === WATER ? 4 : 0;
   }
 }
 // derived, non-serialised state
@@ -57,7 +61,7 @@ export function init(G) {
   G.exps ||= {}; G.viss = {}; for (const p of G.P) if (p.hum) { G.exps[p.i] ||= new Uint8Array(G.n * G.n); G.viss[p.i] = new Uint8Array(G.n * G.n); }
   setLocal(G, G.human);
   G.pass = G.P.map(p => t => {
-    if (G.ter[t] === WATER || G.res[t]) return false;
+    if (barred(G.ter[t]) || G.res[t]) return false;
     const id = G.occ[t]; if (!id) return true;
     const b = G.byId.get(id); return !b || !!BLDS[b.t].walk || (b.t === 'gate' && b.o === p.i && b.done);
   });
@@ -81,7 +85,7 @@ export function load(s) {
   G.ter = d(G.ter); G.res = d(G.res); 
   if (G.exp) { G.exps = { 0: G.exp }; G.P[0].hum = true; } // saves from before multiplayer
   for (const i in G.exps) G.exps[i] = d(G.exps[i]);
-  for (const p of G.P) { const c = CIVS[p.civ]; p.ruler = c.ruler; p.col = c.col; p.name = c.name + (p.nick ? ` (${p.nick})` : ''); }
+  for (const p of G.P) { const c = CIVS[p.civ]; p.col = c.col; nameOf(G, p); }
   G.amt = Float32Array.from(G.amt.split(','), Number); G.occ = Int32Array.from(G.occ.split(','), Number);
   init(G); recount(G); updateVis(G); return G;
 }
@@ -234,7 +238,7 @@ export function canPlace(G, o, t, x, y, margin = 0) {
   for (let j = y - margin; j < y + s + margin; j++) for (let i = x - margin; i < x + s + margin; i++) {
     if (i < 0 || j < 0 || i >= n || j >= n) return false; const k = j * n + i;
     if (G.occ[k]) return false;
-    if (i >= x && i < x + s && j >= y && j < y + s) { if (G.res[k] || G.ter[k] === WATER) return false; if (G.exps[o] && !G.exps[o][k]) return false; }
+    if (i >= x && i < x + s && j >= y && j < y + s) { if (G.res[k] || barred(G.ter[k])) return false; if (G.exps[o] && !G.exps[o][k]) return false; }
   }
   return !G.units.some(u => u.o !== o && !u.gar && u.x >= x && u.x < x + s && u.y >= y && u.y < y + s);
 }
@@ -359,7 +363,7 @@ function separate(G) {
 
 // ---------- combat ----------
 export function hurt(G, src, t, mul = 1) { // src: {o, atk, type, bonus, id}
-  if (!G.byId.has(t.id)) return; const s = stat(G, t); let d = Math.max(0, src.atk - (src.type === 'p' ? s.ap : s.am));
+  if (!G.byId.has(t.id) || t.holy) return; const s = stat(G, t); let d = Math.max(0, src.atk - (src.type === 'p' ? s.ap : s.am));
   for (const k in src.bonus || {}) if (s.tags.includes(k)) d += src.bonus[k];
   t.hp -= Math.max(1, d) * mul; const p = G.P[t.o], [x, y] = center(t);
   if (src.o !== t.o) {
@@ -398,7 +402,7 @@ export function findFoe(G, u, r, blds) {
     if (c < bs) { bs = c; best = v; }
   });
   if (!best && (blds || s.bldOnly || s.minr)) for (const b of G.blds) {
-    if (b.o === u.o || b.t === 'wall') continue; const d = rectDist(u.x, u.y, rectOf(b)); if (d > r) continue;
+    if (b.o === u.o || b.t === 'wall' || b.holy) continue; const d = rectDist(u.x, u.y, rectOf(b)); if (d > r) continue;
     const c = d + (BLDS[b.t].atk ? 0 : 1.5) + (b.t === 'farm' ? 4 : 0); if (c < bs) { bs = c; best = b; }
   }
   return best;
@@ -418,7 +422,7 @@ function stepAttack(G, u) {
   if (u.stance && d > reach + .1 && o.auto) return setOrder(u, null);
   const m = moveTo(G, u, rect, reach);
   if (m < 0) {
-    let b = null, bd = 5; for (const z of G.blds) if (z.o !== u.o && z.id !== o.id && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } }
+    let b = null, bd = 5; for (const z of G.blds) if (z.o !== u.o && z.id !== o.id && !z.holy && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } }
     return b ? setOrder(u, { ...o, id: b.id }) : setOrder(u, o.am || null);
   }
   if (m === 1) {
@@ -496,8 +500,13 @@ function stepFarm(G, u) {
     if ((G.tick + u.id) % 16 === 0) G.ev.push({ e: 'hoe', x: u.x, y: u.y });
   }
 }
-function afterBuild(G, u, b) {
-  let best = null, bd = 9; for (const z of G.blds) if (z.o === u.o && !z.done) { const d = rectDist(u.x, u.y, rectOf(z)) + z.nbl * 3; if (d < bd) { bd = d; best = z; } }
+// a site nobody can walk to: the computer gives it up, a person's settlers move on
+function cutOff(G, u, b) {
+  if (G.P[u.o].ai && !b.done && (b.far = (b.far || 0) + 1) > 2) { const p = G.P[u.o], c = stat(G, b).cost; for (const r in c) p.res[r] += c[r] * (1 - b.prog); removeBld(G, b); }
+  afterBuild(G, u, null, b);
+}
+function afterBuild(G, u, b, skip) {
+  let best = null, bd = 9; for (const z of G.blds) if (z.o === u.o && !z.done && z !== skip) { const d = rectDist(u.x, u.y, rectOf(z)) + z.nbl * 3; if (d < bd) { bd = d; best = z; } }
   if (best) return setOrder(u, { k: 'build', id: best.id });
   if (b?.t === 'farm' && !farmerOf(G, b)) { b.wkr = u.id; return setOrder(u, { k: 'farm', id: b.id }); }
   if (b?.t === 'farm') { const f = freeFarm(G, u.o, u.x, u.y, 8); if (f) return setOrder(u, { k: 'farm', id: f.id }); }
@@ -507,7 +516,7 @@ function afterBuild(G, u, b) {
 function stepBuild(G, u) {
   const b = G.byId.get(u.order.id); if (!b || b.o !== u.o) return afterBuild(G, u); const s = stat(G, b);
   if (b.done && b.hp >= s.hp) return afterBuild(G, u, b);
-  const m = moveTo(G, u, rectOf(b), .78); if (m < 0) return afterBuild(G, u); if (!m) return;
+  const m = moveTo(G, u, rectOf(b), .78); if (m < 0) return cutOff(G, u, b); if (!m) return;
   u.act = 'work'; const [cx, cy] = center(b); u.dx = cx - u.x; u.dy = cy - u.y; b.nb++;
   if ((G.tick + u.id) % 9 === 0) G.ev.push({ e: 'hammer', x: u.x, y: u.y });
   const n = Math.max(1, b.nbl), share = (n + 2) / (3 * n) * TICK / s.time;
@@ -532,7 +541,7 @@ function stepUnit(G, u) {
     case 'amove': {
       if (UNITS[u.t].atk && u.t !== 'settler' && (G.tick + u.id) % 5 === 0) { const f = findFoe(G, u, s.los, true); if (f) { setOrder(u, { k: 'attack', id: f.id, auto: 1, am: { ...o } }); break; } }
       const m = moveTo(G, u, { x0: o.x, y0: o.y, x1: o.x, y1: o.y }, .4);
-      if (m < 0 && UNITS[u.t].atk) { let b = null, bd = 6; for (const z of G.blds) if (z.o !== u.o && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } } setOrder(u, b ? { k: 'attack', id: b.id, auto: 1, am: { ...o } } : null); }
+      if (m < 0 && UNITS[u.t].atk) { let b = null, bd = 6; for (const z of G.blds) if (z.o !== u.o && !z.holy && !BLDS[z.t].walk) { const q = rectDist(u.x, u.y, rectOf(z)); if (q < bd) { bd = q; b = z; } } setOrder(u, b ? { k: 'attack', id: b.id, auto: 1, am: { ...o } } : null); }
       else if (m) setOrder(u, null); break;
     }
     case 'attack': stepAttack(G, u); break;
@@ -614,7 +623,7 @@ export function apply(G, pi, c) {
   const okXY = Number.isFinite(c.x) && Number.isFinite(c.y), x = Math.max(.3, Math.min(G.n - .3, c.x)), y = Math.max(.3, Math.min(G.n - .3, c.y));
   switch (c.t) {
     case 'move': case 'amove': if (okXY) command(G, ids, { k: c.t, x, y }); break;
-    case 'attack': if (t && t.o !== pi) command(G, ids, { k: 'attack', id: t.id }); break;
+    case 'attack': if (t?.holy) { G.ev.push({ e: 'news', k: 'holy' }); return false; } if (t && t.o !== pi) command(G, ids, { k: 'attack', id: t.id }); break;
     case 'stop': command(G, ids, { k: 'stop' }); break;
     case 'build': if (mine) command(G, sid, { k: 'build', id: t.id }); break;
     case 'garrison': if (mine && BLDS[t.t].gar) command(G, ids, { k: 'garrison', id: t.id }); break;
@@ -662,5 +671,6 @@ export function step(G) {
   for (let i = 0; i < k; i++) { const u = us[(i + off) % k]; if (G.byId.has(u.id)) stepUnit(G, u); }
   separate(G); for (const b of G.blds.slice()) if (G.byId.has(b.id)) stepBld(G, b); stepProj(G);
   for (const p of G.P) if (p.ai && p.alive && (G.tick + p.i * 3) % 10 === 0) stepAI(G, p);
+  if (G.opts.scen && G.tick % 10 === 0) stepScen(G);
   if (G.tick % 3 === 0) updateVis(G);
 }

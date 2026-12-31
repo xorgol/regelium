@@ -170,6 +170,17 @@ export function resSprite(r, v) { return sheet('r' + r + v, 72, 56, 36, 38, g =>
   const [a, b, hi] = r === 3 ? ['#c79a35', '#8f6a1d', '#ffe08a'] : ['#b9b4aa', '#89847a', '#e4e0d6'];
   for (const [x, y, s] of [[-13, 0, .8], [11, -2, .95], [0, 6, 1.1]]) { const h = 18 * s + q() * 4, w = 13 * s; poly(g, [[x - w, y], [x - w * .7, y - h * .65], [x - 1, y - h], [x + w * .6, y - h * .7], [x + w, y]], a); poly(g, [[x - 1, y - h], [x + w * .6, y - h * .7], [x + w, y], [x + 2, y]], b, .9); line(g, x - w * .5, y - h * .55, x - 2, y - h * .85, 1.8, hi); }
 }); }
+// Apennine high ground: v 0-7 is a mountain covering 2x2 tiles, 8-15 a wooded foothill on one tile
+export function peakSprite(v) { return v > 7 ? sheet('pk' + v, 92, 64, 46, 48, g => {
+  const q = rnd(v * 13 + 5), h = 17 + q() * 13, t = -7 + q() * 14; poly(g, [[-38, 2], [-24, -h * .6], [t, -h], [20, -h * .66], [38, 1], [0, 15]], '#87955a', 1.3); poly(g, [[t, -h], [20, -h * .66], [38, 1], [0, 15], [5, -h * .3]], '#6f7d49', 0);
+  for (let i = 0; i < 6; i++) { const x = -24 + q() * 46, y = -h * .35 + q() * 13; oval(g, x, y, 4.4, 4, i % 2 ? '#5f7d3c' : '#4c6b3b', .9); }
+}) : sheet('pk' + v, 188, 176, 94, 138, g => {
+  const q = rnd(v * 13 + 5), h = 78 + q() * 44, t = -14 + q() * 28, l = .42 + q() * .22, r = .42 + q() * .24, L = [[-76, 3], [-55, -h * .26], [-38, -h * l], [-24, -h * (l - .04)]], R = [[24, -h * (r - .05)], [40, -h * r], [57, -h * .24], [77, 3]];
+  g.globalAlpha = .2; oval(g, 3, 6, 76, 27, INK, 0); g.globalAlpha = 1; poly(g, [...L, [t, -h], ...R, [0, 34]], '#aaa389', 1.7); poly(g, [[t, -h], ...R, [0, 34], [13, -h * .22], [t + 5, -h * .5]], '#7f7966', 1);
+  poly(g, [[-76, 3], [-55, -h * .26], [-41, -h * .17], [-25, -h * .3], [-7, -h * .12], [12, -h * .24], [29, -h * .1], [44, -h * .25], [57, -h * .24], [77, 3], [0, 34]], '#87955a', 1);
+  if (v % 4 === 0) poly(g, [[t - 13, -h * .82], [t, -h], [t + 13, -h * .83], [t + 5, -h * .74], [t, -h * .81], [t - 6, -h * .73]], '#fbf6e8', 1);
+  for (const [a, b] of [[-32, .3], [-14, .55], [-6, .74], [t + 16, .55], [30, .3]]) line(g, a, -h * b, a - 6, -h * b + 14, 1); for (let i = 0; i < 9; i++) { const x = -46 + q() * 92, y = 2 + q() * (20 - Math.abs(x) * .32); oval(g, x, y - 4, 5.4, 5, i % 2 ? '#5f7d3c' : '#4c6b3b', 1); }
+}); }
 export function stump() { return sheet('stump', 30, 20, 15, 12, g => { oval(g, 0, 0, 5, 3, WOODC[2]); poly(g, [[-5, 0], [-4.5, -4], [4.5, -4], [5, 0]], WOODC[2], 0); oval(g, 0, -4, 4.6, 2.6, '#e6c18a', 1); }); }
 
 export function iconURL(kind, key, col) { // buttons reuse the real sprites

@@ -1,4 +1,4 @@
-import { CIVS, DIFFS, MAPS, AGES, UNITS, BLDS, TECHS, DECREES, TICK } from './data.js';
+import { CIVS, DIFFS, MAPS, SCENS, AGES, UNITS, BLDS, TECHS, DECREES, TICK } from './data.js';
 import * as Sim from './sim.js';
 import { View } from './render.js';
 import { UI } from './ui.js';
@@ -9,7 +9,7 @@ import { arms, iconURL, bldSprite, unitSprite, treeSprite } from './art.js';
 const $ = s => document.querySelector(s), KEY = 'oathkeep.save', scr = $('#screen');
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch { } } };
 let G = null, running = false, speed = 1, acc = 0, last = 0, lastUI = 0, lastFog = 0, installEvt = null, lock = null, ended = false, net = null, room = null, invite = cleanCode(new URLSearchParams(location.search).get('join')), nick = '';
-let opt = { civ: 'landi', foes: 1, diff: 'squire', map: 'greenwood' }; try { opt = { ...opt, ...JSON.parse(store.get('oathkeep.opt') || '{}') }; const s = JSON.parse(store.get('oathkeep.snd') || '{}'); Object.assign(Snd.prefs, s); if (!CIVS[opt.civ]) opt.civ = 'parma'; speed = +store.get('oathkeep.speed') || 1; nick = cleanName(store.get('oathkeep.nick')); } catch { }
+let opt = { civ: 'landi', foes: 1, diff: 'squire', map: 'greenwood', scen: '' }; try { opt = { ...opt, ...JSON.parse(store.get('oathkeep.opt') || '{}') }; const s = JSON.parse(store.get('oathkeep.snd') || '{}'); Object.assign(Snd.prefs, s); if (!CIVS[opt.civ]) opt.civ = 'parma'; if (!Object.keys(MAPS).includes(opt.map)) opt.map = 'greenwood'; if (!SCENS[opt.scen]) opt.scen = ''; speed = +store.get('oathkeep.speed') || 1; nick = cleanName(store.get('oathkeep.nick')); } catch { }
 
 setLang(store.get('oathkeep.lang') || guessLang(navigator.languages));
 const view = new View($('#map'), $('#mini'));
@@ -21,7 +21,7 @@ function save() { if (G && !net && !G.over && G.human >= 0) store.set(KEY, Sim.s
 async function awake(on) { try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null; } } catch { } }
 function begin(g) { G = g; ended = false; scr.innerHTML = ''; $('#hud').hidden = false; view.resize(); view.attach(G); ui.attach(G); const s = G.P[Math.max(0, G.human)].start; fallen = false; view.cam.z = innerWidth < 700 ? .8 : 1; layout(); view.look(s.x, s.y); running = true; acc = 0; last = performance.now(); awake(true); }
 let fallen = false;
-function start() { store.set('oathkeep.opt', JSON.stringify(opt)); store.del(KEY); begin(Sim.newGame({ ...opt, seed: (Math.random() * 2 ** 31) | 0 })); ui.toast(tr('{r} rules {n}. Protect your lord.', { r: G.P[0].ruler, n: G.P[0].name }), 'good'); }
+function start() { store.set('oathkeep.opt', JSON.stringify(opt)); store.del(KEY); begin(Sim.newGame({ ...opt, seed: (Math.random() * 2 ** 31) | 0 })); const s = SCENS[opt.scen]; if (s) { running = false; return card(`<p class="note">${s.year}</p><h2>${s.name}</h2><p>${s.brief}</p><p><b>${s.goal}</b></p><button class="big" data-a="resume">${tr('To arms')}</button>`); } ui.toast(tr('{r} rules {n}. Protect your lord.', { r: G.P[0].ruler, n: G.P[0].name }), 'good'); }
 function resumeGame() { scr.innerHTML = ''; running = true; last = performance.now(); awake(true); Snd.resume(); }
 function pause() { if (!G || G.over) return; if (net) return netMenu(); running = false; save(); awake(false); pauseMenu(); }
 
@@ -35,6 +35,7 @@ function events() {
     else if (e.e === 'trained') { if (me) Snd.play('trained'); }
     else if (e.e === 'march') { if (e.to === G.human) { Snd.play('march'); ui.toast(tr('{n} is marching on you', { n: G.P[e.o].name }), 'bad'); } }
     else if (e.e === 'fall') { if (me && net && !G.over) { fallen = true; setTimeout(fallenCard, 2200); } Snd.play('fall'); ui.toast(tr('{r} has fallen. {n} is no more.', { r: G.P[e.o].ruler, n: G.P[e.o].name }), me ? 'bad' : 'good'); }
+    else if (e.e === 'news') { ui.toast(e.k === 'hunt' ? tr('Frederick is out hunting and a feint has drawn off half his men. Vittoria is weak!') : e.k === 'boats' ? tr('Boats from the Po got through with food and gold') : tr('The cathedral will be spared'), e.k === 'holy' ? '' : 'good'); if (e.k !== 'holy') Snd.play('age'); }
     else if (e.e === 'decree') { if (me || near) Snd.play('decree'); }
     else if (near) Snd.play(e.e);
   } G.ev.length = 0;
@@ -61,15 +62,16 @@ function hero() {
 }
 const seg = (k, o) => `<div class="seg" data-k="${k}">${o.map(([v, l]) => `<button data-v="${v}" aria-pressed="${String(opt[k]) === String(v)}">${l}</button>`).join('')}</div>`;
 const langSeg = () => `<fieldset><legend>${tr('Language')}</legend><div class="seg">${Object.entries(LANGS).map(([k, v]) => `<button data-lang="${k}" lang="${k === 'pr' ? 'egl' : k}" aria-pressed="${k === lang}">${v}</button>`).join('')}</div></fieldset>`;
-function changeLang(l) { setLang(l); store.set('oathkeep.lang', lang); ui.labels(); if (!G) return title(); for (const p of G.P) p.name = CIVS[p.civ].name + (p.nick ? ` (${p.nick})` : ''); ui.sig = ui.coachKey = ''; ui.refresh(true); net ? netMenu() : pauseMenu(); }
+function changeLang(l) { setLang(l); store.set('oathkeep.lang', lang); ui.labels(); if (!G) return title(); for (const p of G.P) Sim.nameOf(G, p); ui.goalKey = ''; ui.sig = ui.coachKey = ''; ui.refresh(true); net ? netMenu() : pauseMenu(); }
 function title() {
   leaveNet(); G = null; running = false; $('#hud').hidden = true; const has = !!store.get(KEY), c = CIVS[opt.civ], sa = matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || navigator.standalone;
   scr.innerHTML = `<div class="page"><canvas class="hero" aria-hidden="true"></canvas><h1>Regelium</h1><p class="sub">${tr('Four powers fight for the lands of Parma. Guard your lord, topple theirs.')}</p>
   ${has ? `<button class="big" data-a="cont">${tr('Continue your reign')}</button>` : ''}
-  <fieldset><legend>${tr('Your realm')}</legend><div class="realms">${Object.entries(CIVS).map(([k, v]) => `<button data-civ="${k}" aria-pressed="${k === opt.civ}"><img alt="" src="${arms(k)}">${v.name}</button>`).join('')}</div><p class="note"><b>${c.ruler}, ${c.full}.</b> ${c.lore}<br>${c.perk} ${tr('Elite troop: {x}.', { x: UNITS[c.uu].name })}</p></fieldset>
-  <fieldset><legend>${tr('Rivals')}</legend>${seg('foes', [[1, tr('One')], [2, tr('Two')], [3, tr('Three')]])}</fieldset>
+  <fieldset><legend>${tr('Battle')}</legend>${seg('scen', [['', tr('Free match')], ...Object.entries(SCENS).map(([k, v]) => [k, v.name])])}<p class="note">${opt.scen ? `${SCENS[opt.scen].desc}, ${SCENS[opt.scen].year}.` : tr('Pick your realm, your rivals and the land.')}</p></fieldset>
+  ${opt.scen ? '' : `<fieldset><legend>${tr('Your realm')}</legend><div class="realms">${Object.entries(CIVS).map(([k, v]) => `<button data-civ="${k}" aria-pressed="${k === opt.civ}"><img alt="" src="${arms(k)}">${v.name}</button>`).join('')}</div><p class="note"><b>${c.ruler}, ${c.full}.</b> ${c.lore}<br>${c.perk} ${tr('Elite troop: {x}.', { x: UNITS[c.uu].name })}</p></fieldset>
+  <fieldset><legend>${tr('Rivals')}</legend>${seg('foes', [[1, tr('One')], [2, tr('Two')], [3, tr('Three')]])}</fieldset>`}
   <fieldset><legend>${tr('Difficulty')}</legend>${seg('diff', Object.entries(DIFFS).map(([k, v]) => [k, v.name]))}<p class="note">${DIFFS[opt.diff].desc}</p></fieldset>
-  <fieldset><legend>${tr('Land')}</legend>${seg('map', Object.entries(MAPS).map(([k, v]) => [k, v.name]))}<p class="note">${MAPS[opt.map].desc}</p></fieldset>
+  ${opt.scen ? '' : `<fieldset><legend>${tr('Land')}</legend>${seg('map', Object.entries(MAPS).map(([k, v]) => [k, v.name]))}<p class="note">${MAPS[opt.map].desc}</p></fieldset>`}
   <button class="big ${has ? 'alt' : ''}" data-a="start">${has ? tr('Start a new match') : tr('Start the match')}</button><button class="big alt" data-a="friends">${tr('Play with friends')}</button><div class="row"><button class="big alt" data-a="help">${tr('How to play')}</button>${sa ? '' : `<button class="big alt" data-a="install">${tr('Install')}</button>`}</div>${langSeg()}</div>`;
   hero();
 }
@@ -90,7 +92,7 @@ function leaveNet() { net?.leave(); net = null; room = null; netWait([], 0); }
 function friends(msg = '') {
   leaveNet(); G = null; running = false; $('#hud').hidden = true;
   scr.innerHTML = `<div class="page"><h1>${tr('Friends')}</h1><p class="sub">${tr('Two to four players, each on their own device. Last lord standing wins.')}</p><label for="nick">${tr('Your name')}</label><input class="field" id="nick" maxlength="14" autocomplete="off" value="${nick}">
-  <label for="codein">${tr('Room code')}</label><input class="field codein" id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${invite}"><p class="note">${tr(msg || 'Ask your friend for the five characters on their screen.')}</p><button class="big ${invite ? '' : 'alt'}" data-a="join">${tr('Join their room')}</button><button class="big ${invite ? 'alt' : ''}" data-a="host">${tr('Open a new room')}</button><button class="big alt" data-a="home">${tr('Back')}</button><p class="note">${tr("Devices connect directly, so players in a room can see each other's network address. Only play with people you trust.")}</p></div>`; scr.scrollTop = 0;
+  <label for="codein">${tr('Room code')}</label><input class="field codein" id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${invite}"><p class="note">${tr(msg || 'Ask your friend for the five characters on their screen.')}</p><button class="big ${invite ? '' : 'alt'}" data-a="join">${tr('Join their room')}</button><button class="big ${invite ? 'alt' : ''}" data-a="host">${tr('Open a new room')}</button><button class="big alt" data-a="home">${tr('Back')}</button></div>`; scr.scrollTop = 0;
 }
 function readName() { nick = cleanName($('#nick')?.value); store.set('oathkeep.nick', nick); return nick || tr('Player'); }
 function lobby() {
@@ -113,7 +115,7 @@ function pauseMenu() {
   <div class="row"><button class="big alt" data-a="sfx">${tr(Snd.prefs.sfx ? 'Effects: on' : 'Effects: off')}</button><button class="big alt" data-a="music">${tr(Snd.prefs.music ? 'Music: on' : 'Music: off')}</button></div><div class="row"><button class="big alt" data-a="help">${tr('How to play')}</button><button class="big alt" data-a="quit">${tr('Save and quit')}</button></div><button class="big alt" data-a="resign">${tr('Abdicate')}</button>${langSeg()}`);
 }
 function endScreen() {
-  if (!G) return; const p = G.P[Math.max(0, G.human)], w = G.over.winner === G.human, champ = G.P[G.over.winner]; card(`<h2>${w ? tr('Your lord stands alone') : net && champ ? tr('{n} wins', { n: champ.name }) : tr('{r} has fallen', { r: p.ruler })}</h2><p>${w ? tr('Every rival is beaten. The lands of Parma answer to {n}.', { n: p.name }) : tr('Next time, keep them behind thick walls.')}</p><dl><dt>${tr('Length of reign')}</dt><dd>${Math.floor(G.tick / 600)} min</dd><dt>${tr('Enemies felled')}</dt><dd>${p.kills}</dd><dt>${tr('Losses')}</dt><dd>${p.lost}</dd><dt>${tr('Goods gathered')}</dt><dd>${Math.round(p.gathered)}</dd></dl>${net ? '' : `<button class="big" data-a="again">${tr('Play again')}</button>`}<div class="row"><button class="big alt" data-a="view">${tr('View the field')}</button><button class="big alt" data-a="home">${tr('Main menu')}</button></div>`);
+  if (!G) return; const p = G.P[Math.max(0, G.human)], w = G.over.winner === G.human, champ = G.P[G.over.winner], sc = SCENS[G.opts.scen]; card(`<h2>${sc ? tr(w ? 'Victory' : 'Defeat') : w ? tr('Your lord stands alone') : net && champ ? tr('{n} wins', { n: champ.name }) : tr('{r} has fallen', { r: p.ruler })}</h2><p>${sc ? sc[w ? G.over.why || 'razed' : 'lost'] : w ? tr('Every rival is beaten. The lands of Parma answer to {n}.', { n: p.name }) : tr('Next time, keep them behind thick walls.')}</p><dl><dt>${tr('Length of reign')}</dt><dd>${Math.floor(G.tick / 600)} min</dd><dt>${tr('Enemies felled')}</dt><dd>${p.kills}</dd><dt>${tr('Losses')}</dt><dd>${p.lost}</dd><dt>${tr('Goods gathered')}</dt><dd>${Math.round(p.gathered)}</dd></dl>${net ? '' : `<button class="big" data-a="again">${tr('Play again')}</button>`}<div class="row"><button class="big alt" data-a="view">${tr('View the field')}</button><button class="big alt" data-a="home">${tr('Main menu')}</button></div>`);
 }
 function help() {
   scr.innerHTML = `<div class="page help"><h2>${tr('How to play')}</h2>
@@ -136,7 +138,7 @@ scr.addEventListener('click', e => {
   if (b.dataset.lang) { changeLang(b.dataset.lang); scr.scrollTop = top; return; }
   if (b.dataset.civ) { opt.civ = b.dataset.civ; title(); scr.scrollTop = top; return; }
   if (b.dataset.netciv) return net?.setCiv(b.dataset.netciv); if (b.dataset.nv) return net?.set(b.parentNode.dataset.net, b.parentNode.dataset.net === 'ais' ? +b.dataset.nv : b.dataset.nv);
-  if (b.dataset.v) { const k = b.parentNode.dataset.k; if (k === 'speed') { speed = +b.dataset.v; store.set('oathkeep.speed', speed); return pauseMenu(); } opt[k] = k === 'foes' ? +b.dataset.v : b.dataset.v; title(); scr.scrollTop = top; return; }
+  if (b.dataset.v !== undefined) { const k = b.parentNode.dataset.k; if (k === 'speed') { speed = +b.dataset.v; store.set('oathkeep.speed', speed); return pauseMenu(); } opt[k] = k === 'foes' ? +b.dataset.v : b.dataset.v; title(); scr.scrollTop = top; return; }
   const snd = () => store.set('oathkeep.snd', JSON.stringify(Snd.prefs));
   const menu = () => (net ? netMenu() : pauseMenu()), sure = (t, f) => { if (b.dataset.sure) f(); else { b.dataset.sure = 1; b.textContent = t; } };
   ({

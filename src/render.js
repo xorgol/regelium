@@ -1,17 +1,18 @@
-import { BLDS, UNITS, COLORS, TICK } from './data.js';
+import { BLDS, UNITS, COLORS, TICK, MAPS } from './data.js';
 import { stat, center } from './sim.js';
-import { TW, TH, INK, VELLUM, LEAF, unitSprite, bldSprite, treeSprite, resSprite, stump } from './art.js';
-import { WATER, SAND, MEADOW, EARTH } from './map.js';
+import { TW, TH, INK, VELLUM, LEAF, unitSprite, bldSprite, treeSprite, resSprite, peakSprite, stump } from './art.js';
+import { VIEWS, toGrid } from './geo.js';
+import { WATER, SAND, MEADOW, EARTH, PEAK } from './map.js';
 const CH = 12, CS = 1.5;
 const h2 = (x, y, s = 0) => { let t = Math.imul(x * 374761393 + y * 668265263 + s * 982451653 | 0, 1274126177); t ^= t >>> 13; t = Math.imul(t, 1103515245); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 export const iso = (x, y) => [(x - y) * TW / 2, (x + y) * TH / 2];
 export const uniso = (a, b) => [(a / (TW / 2) + b / (TH / 2)) / 2, (b / (TH / 2) - a / (TW / 2)) / 2];
-const FLAT = ['#aebb7c', '#bcc07a', '#c0a673', '#7fa9b3', '#d9c795'];
+const FLAT = ['#aebb7c', '#bcc07a', '#c0a673', '#7fa9b3', '#d9c795', '#8f8a78'];
 
 export class View {
   constructor(cv, mini) { this.cv = cv; this.g = cv.getContext('2d', { alpha: false }); this.mini = mini; this.mg = mini.getContext('2d'); this.cam = { x: 0, y: 0, z: 1 }; this.fx = []; this.stumps = []; this.pings = []; this.resize(); }
   attach(G) {
-    this.G = G; const n = G.n; this.chunks = new Map(); this.fx = []; this.stumps = []; this.pings = [];
+    this.G = G; const n = G.n, v = VIEWS[MAPS[G.opts.map]?.view], at = v && toGrid(v, n); this.names = v ? [...v.marks.map(([k, ...q]) => [k, ...at(q), 0]), ...v.rivers.map(([k, ...q]) => [k, ...at(q), 1]), ...(G.marks || []).map(m => [...m, 0])] : []; this.chunks = new Map(); this.fx = []; this.stumps = []; this.pings = [];
     const mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
     this.fog = mk(); this.fg = this.fog.getContext('2d'); this.fd = this.fg.createImageData(n, n); this.fv = new Float32Array(n * n).fill(1);
     for (let i = 0; i < n * n; i++) if (G.human < 0 || G.over) this.fv[i] = 0;
@@ -35,7 +36,7 @@ export class View {
     const each = f => { for (let y = y0 - 2; y < y0 + CH + 2; y++) for (let x = x0 - 2; x < x0 + CH + 2; x++) if (x >= 0 && y >= 0 && x < n && y < n) { const [a, b] = pt(x - x0 + .5, y - y0 + .5); f(a, b, x, y, G.ter[y * n + x]); } };
     const blob = (T, col, grow, al = 1) => { g.globalAlpha = al; g.fillStyle = col; each((a, b, x, y, t) => { if (!T.includes(t)) return; const j = h2(x, y, 5); g.beginPath(); g.ellipse(a + (j - .5) * 7, b, 35 + grow + j * 5, 18.5 + grow * .6 + j * 2.5, 0, 0, 7); g.fill(); }); g.globalAlpha = 1; };
     each((a, b, x, y) => { const j = h2(x, y, 1); if (j < .5) { g.globalAlpha = .13; g.fillStyle = j < .25 ? '#6f8547' : '#dcdc9c'; g.beginPath(); g.ellipse(a, b, 30 + j * 40, 14 + j * 18, 0, 0, 7); g.fill(); g.globalAlpha = 1; } });
-    blob([MEADOW], '#c3c67c', 2, .75); blob([EARTH], '#b29a66', 3, .35); blob([EARTH], FLAT[2], 0); blob([SAND, WATER], '#c5b07b', 4); blob([SAND, WATER], FLAT[4], 1.5); blob([WATER], INK, 1.6); blob([WATER], FLAT[3], 0); blob([WATER], '#8db7bf', -9);
+    blob([PEAK], '#8e9665', 6); blob([MEADOW], '#c3c67c', 2, .75); blob([EARTH], '#b29a66', 3, .35); blob([EARTH], FLAT[2], 0); blob([SAND, WATER], '#c5b07b', 4); blob([SAND, WATER], FLAT[4], 1.5); blob([WATER], INK, 1.6); blob([WATER], FLAT[3], 0); blob([WATER], '#8db7bf', -9);
     g.lineCap = 'round'; g.strokeStyle = INK;
     each((a, b, x, y, t) => {
       const j = h2(x, y, 2), k2 = h2(x, y, 3), px = a + (k2 - .5) * 36, py = b + (j - .5) * 14;
@@ -85,12 +86,12 @@ export class View {
     for (const s of this.stumps) if (G.exp[s.t] || all) { const [a, b] = iso(s.t % n + .5, (s.t / n | 0) + .5); if (a > L - 20 && a < R + 20 && b > T - 20 && b < B + 20) put(stump(), a, b); }
     // tiles on screen, by diagonal
     const t0 = Math.max(0, Math.floor(T / 16) - 1), t1 = Math.min(2 * n, Math.ceil((B + 80) / 16));
-    for (let s = t0; s < t1; s++) { const lo = Math.max(Math.ceil(L / 32) - 2, -(n - 1)), hi = Math.floor(R / 32) + 2; for (let d = lo; d <= hi; d++) { if ((s + d) & 1) continue; const x = (s + d) / 2, y = (s - d) / 2; if (x < 0 || y < 0 || x >= n || y >= n) continue; const t = y * n + x, r = G.res[t]; if (r && (all || G.exp[t])) list.push({ d: s + 1, r, t, x, y }); } }
+    for (let s = t0; s < t1; s++) { const lo = Math.max(Math.ceil(L / 32) - 2, -(n - 1)), hi = Math.floor(R / 32) + 2; for (let d = lo; d <= hi; d++) { if ((s + d) & 1) continue; const x = (s + d) / 2, y = (s - d) / 2; if (x < 0 || y < 0 || x >= n || y >= n) continue; const t = y * n + x, r = G.ter[t] === PEAK ? this.massif(x, y) : G.res[t]; if (r && (all || G.exp[t])) list.push({ d: s + 1, r, t, x, y }); } }
     for (const b of G.blds) { if (!(all || b.o === G.human || b.seen)) continue; const [a, y] = iso(b.x + b.s / 2, b.y + b.s / 2); if (a < L - 160 || a > R + 160 || y < T - 100 || y > B + 200) continue; list.push({ d: b.t === 'farm' ? -1 : b.x + b.y + b.s, b, a, y }); }
     for (const u of G.units) { if (u.gar || !(u.o === G.human || this.sees(u))) continue; const x = u._x === undefined ? u.x : u._x + (u.x - u._x) * al, y = u._y === undefined ? u.y : u._y + (u.y - u._y) * al, [a, b] = iso(x, y); u._a = a; u._b = b; if (a < L - 50 || a > R + 50 || b < T - 20 || b > B + 70) continue; list.push({ d: x + y, u, a, y: b }); }
     list.sort((p, q) => p.d - q.d); const tf = G.tick + al, over = [];
     for (const e of list) {
-      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !G.vis[e.t]; if (dim) g.globalAlpha = .45; put(e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, b + 2); g.globalAlpha = 1; }
+      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !G.vis[e.t]; if (dim) g.globalAlpha = .45; put(e.r > 4 ? peakSprite((v * 4096 & 7) + (e.r === 6 ? 8 : 0)) : e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, e.r === 5 ? b - 16 : b + 2); g.globalAlpha = 1; }
       else if (e.b) {
         const b = e.b, m = stat(G, b).hp, sel = ui.sel.has(b.id), P = G.P[b.o], dim = !all && b.o !== G.human && !G.vis[(b.y + (b.s >> 1)) * n + b.x + (b.s >> 1)];
         if (sel) { const q = [[0, 0], [b.s, 0], [b.s, b.s], [0, b.s]].map(p => iso(b.x + p[0], b.y + p[1])); g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.6; g.strokeStyle = '#fff6d8'; g.stroke(); }
@@ -111,7 +112,7 @@ export class View {
       }
     }
     for (const p of G.proj) { const q = Math.min(1, (p.t + al * TICK) / p.dur), X = p.x + (p.tx - p.x) * q, Y = p.y + (p.ty - p.y) * q; if (!all && !G.vis[(Y | 0) * n + (X | 0)]) continue; const hh = Math.sin(q * Math.PI) * (p.aoe ? 70 : 20) + (1 - q) * p.z * 34 + 8, [a, b] = iso(X, Y); if (p.aoe) { g.fillStyle = '#8d8677'; g.beginPath(); g.arc(a, b - hh, 5, 0, 7); g.fill(); g.lineWidth = 1.4; g.strokeStyle = INK; g.stroke(); } else { const [da, db] = iso(p.tx - p.x, p.ty - p.y), l = Math.hypot(da, db) || 1, sl = -Math.cos(q * Math.PI) * .5; g.lineWidth = 1.7; g.strokeStyle = INK; g.beginPath(); g.moveTo(a, b - hh); g.lineTo(a - da / l * 11, b - hh - (db / l - sl * .8) * 11); g.stroke(); } }
-    this.effects(g, now, all);
+    this.effects(g, now, all); this.lettering(g, L, R, T, B, k);
     for (const [a, y, f, w, bld] of over) { if (f < 0) { g.fillStyle = INK; g.font = '700 13px Georgia,serif'; g.textAlign = 'center'; g.beginPath(); g.arc(a, y, 9, 0, 7); g.fill(); g.fillStyle = LEAF; g.fillText(-f, a, y + 4.5); continue; } g.fillStyle = INK; g.fillRect(a - w - 1.5, y - 1.5, w * 2 + 3, 6); g.fillStyle = bld ? LEAF : f > .55 ? '#7fae45' : f > .28 ? '#e3a02c' : '#d3301b'; g.fillRect(a - w, y, w * 2 * Math.max(0, f), 3); }
     if (ui.rally) { const [a, b] = iso(ui.rally.x, ui.rally.y); g.lineWidth = 2.4; g.strokeStyle = INK; g.beginPath(); g.moveTo(a, b); g.lineTo(a, b - 28); g.stroke(); g.fillStyle = COLORS[G.P[Math.max(0, G.human)].col].base; g.beginPath(); g.moveTo(a, b - 28); g.lineTo(a + 17, b - 22); g.lineTo(a, b - 15); g.closePath(); g.fill(); g.lineWidth = 1.2; g.stroke(); }
     for (const q of ui.ghosts()) { const s = BLDS[q.t].s, [a, b] = iso(q.x, q.y); g.beginPath();[[0, 0], [s, 0], [s, s], [0, s]].forEach((p, i) => { const r = iso(q.x + p[0], q.y + p[1]); i ? g.lineTo(...r) : g.moveTo(...r); }); g.closePath(); g.fillStyle = q.ok ? '#6fae4a88' : '#d3301b88'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = q.ok ? '#2f5a1c' : '#7a1408'; g.stroke(); g.globalAlpha = .72; put(bldSprite(q.t, G.P[Math.max(0, G.human)].col), a, b); g.globalAlpha = 1; }
@@ -133,6 +134,16 @@ export class View {
     const vis = e.x === undefined || this.G.human < 0 || this.G.vis[(e.y | 0) * this.G.n + (e.x | 0)];
     if (e.e === 'gone' && e.r === 'wood') { this.stumps.push({ t: e.tile }); if (this.stumps.length > 250) this.stumps.shift(); }
     if (vis && ['die', 'collapse', 'boom', 'decree', 'heal'].includes(e.e)) this.add({ ...e, col: e.o !== undefined ? this.G.P[e.o].col : 0 });
+  }
+  massif(x, y) { // four high tiles make one mountain, drawn from the front one; leftovers are foothills
+    const G = this.G, n = G.n, a = x & ~1, b = y & ~1, P = (i, j) => i < n && j < n && G.ter[j * n + i] === PEAK; return P(a, b) && P(a + 1, b) && P(a, b + 1) && P(a + 1, b + 1) ? (x & 1 && y & 1 ? 5 : 0) : 6;
+  }
+  lettering(g, L, R, T, B, k) { // place names, the same size at any zoom
+    if (!this.names.length) return; g.save(); g.textAlign = 'center'; g.lineJoin = 'round';
+    for (const [name, x, y, river] of this.names) {
+      const [a, b] = iso(x, y); if (a < L - 80 || a > R + 80 || b < T - 20 || b > B + 90) continue; const z = this.dpr / k, up = river ? 0 : 62; g.font = `${river ? 'italic 600 13' : '700 15'}px Georgia,serif`;
+      g.save(); g.translate(a, b - up); g.scale(z, z); g.globalAlpha = river ? .85 : .92; g.lineWidth = 3.5; g.strokeStyle = '#f3e7ca'; g.strokeText(name, 0, 0); g.fillStyle = river ? '#285a72' : INK; g.fillText(name, 0, 0); g.restore();
+    } g.restore();
   }
   effects(g, now) {
     const life = { die: 2600, collapse: 1500, boom: 500, decree: 1300, heal: 600, mark: 480 }; this.fx = this.fx.filter(e => now - e.t0 < life[e.e]);

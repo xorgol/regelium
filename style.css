@@ -101,8 +101,11 @@ fieldset{border:0;padding:0;margin-top:16px}legend{font-weight:700;font-size:16p
 .card{width:100%;max-width:420px;background:var(--vel);border:2px solid var(--ink);box-shadow:0 0 0 3px var(--leaf),0 0 0 5px var(--ink);padding:18px}
 .card h2{font-size:30px;line-height:1.05;margin-bottom:6px}
 .card dl{display:grid;grid-template-columns:1fr auto;gap:3px 14px;margin:12px 0;font-size:16px}.card dd{font-weight:700;font-variant-numeric:tabular-nums}
+.card p+p{margin-top:9px}
 .help h3{margin:14px 0 3px;font-size:17px}.help p{font-size:15.5px}
 
+#goal{position:absolute;top:calc(var(--st) + 56px);left:calc(var(--sl) + 66px);max-width:min(260px,calc(100vw - 236px));background:var(--ink);color:var(--vel);border:1.5px solid var(--leaf);border-radius:3px;padding:5px 9px;font-size:13.5px;line-height:1.25;font-variant-numeric:tabular-nums;pointer-events:none!important}
+#goal b{display:block;color:var(--leaf);font-size:15px}
 @media (min-width:700px) and (min-height:561px){
   #panel{left:50%;right:auto;transform:translateX(-50%);width:min(860px,96vw);border:2px solid var(--ink);border-bottom:0}
   #mini{width:240px;height:120px}#toasts,#coach{top:calc(var(--st) + 190px)}#coach:not([hidden])~#toasts{top:calc(var(--st) + 275px)}
@@ -111,6 +114,6 @@ fieldset{border:0;padding:0;margin-top:16px}legend{font-weight:700;font-size:16p
   #panel{left:auto;top:calc(var(--st) + 48px);width:calc(262px + var(--sr));border-top:0;border-left:2px solid var(--ink);box-shadow:-3px 0 0 var(--leaf);overflow-y:auto;scrollbar-width:none}
   .cmds,.cmds.one{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(3,1fr);overflow:visible}.c{width:auto}.c.wide{width:auto;grid-column:1/-1;height:auto;min-height:62px;gap:3px}
   #mini{right:auto;left:calc(var(--sl) + 8px);top:auto;bottom:calc(var(--sb) + 8px)}
-  #quick{flex-direction:row}#toasts,#coach{top:calc(var(--st) + 112px);left:calc(var(--sl) + 8px);right:auto;margin:0;align-items:flex-start}#coach:not([hidden])~#toasts{left:350px}
+  #quick{flex-direction:row}#goal{left:calc(var(--sl) + 300px);max-width:240px}#toasts,#coach{top:calc(var(--st) + 112px);left:calc(var(--sl) + 8px);right:auto;margin:0;align-items:flex-start}#coach:not([hidden])~#toasts{left:350px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}

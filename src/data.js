@@ -106,8 +106,20 @@ export const DIFFS = {
 export const MAPS = {
   greenwood: { name: 'Monte Penna', forest: 0.6, water: 0.0, desc: 'Beech forest of the upper Val Taro' },
   heath: { name: 'The Bassa', forest: 0.76, water: 0.0, desc: 'Open plain towards the Po' },
+  province: { name: 'Province of Parma', view: 'province', n: 120, desc: 'The real land, from the Po to the Apennines. Each power starts near its own seat' },
   meres: { name: 'Po Wetlands', forest: 0.68, water: 0.71, desc: 'Oxbow lakes and fords' },
 };
+export const SCENS = {
+  borgo: { name: 'Borgo San Donnino', year: '1269', map: { view: 'borgo', n: 90, name: 'Borgo San Donnino', desc: 'Parma razes the town now called Fidenza' }, who: [{ name: 'Parma', lead: 'The podestà' }, { name: 'Borgo San Donnino', lead: 'The captain of the exiles' }],
+    desc: 'Parma razes the town now called Fidenza',
+    brief: "Borgo San Donnino, today's Fidenza, shelters Parma's exiles. In 1268 Parma and its allies besieged it and had to withdraw. A year later they came back.", goal: 'Destroy every building in the town except the walls, towers, farms and the cathedral. If your podestà dies, you lose.',
+    razed: 'The town is levelled and its people are sent to live along the road to Parma. The cathedral still stands today.', lost: 'The podestà is dead and the army goes home. Borgo San Donnino stands.' },
+  siege: { name: 'Siege of Parma', year: '1247–48', min: 20, map: { view: 'siege', n: 84, name: 'Siege of Parma', desc: 'Hold the city against Emperor Frederick II' }, who: [{ name: 'Parma', lead: 'Gregorio da Montelongo' }, { name: 'The Empire', lead: 'Frederick II' }],
+    desc: 'Hold the city against Emperor Frederick II',
+    brief: 'Parma has turned against Emperor Frederick II. He has built a whole town outside, called Vittoria, and swears to stay until the city falls. The papal legate Gregorio da Montelongo leads the defence.', goal: 'Hold out for 20 minutes, or march out and burn Vittoria. If the legate dies, you lose. Wait for your moment: Frederick loves to hunt.',
+    razed: 'On 18 February 1248, while Frederick was out hunting, the people of Parma stormed Vittoria. They took his treasure and his crown, and he fled to Cremona.', held: 'The siege is broken and Parma is free. In 1248 its people did not wait: they stormed Vittoria while Frederick was out hunting.', lost: 'The legate is dead and the gates are open. Frederick has his victory.' },
+};
+for (const k in SCENS) Object.defineProperty(MAPS, k, { value: SCENS[k].map }); // found by name, but not listed as a land to pick
 export const RCODE = { wood: 1, food: 2, gold: 3, stone: 4 };
 export const RNAME = [null, 'wood', 'food', 'gold', 'stone'];
 export const RATE = { wood: 0.62, food: 0.56, gold: 0.58, stone: 0.55 };

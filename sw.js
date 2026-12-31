@@ -1,7 +1,7 @@
 // Network first so updates arrive at once; the cache takes over when offline
 // or when the network is too slow.
 const V = 'oathkeep-1';
-const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/peerjs.min.js', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', ...['main', 'ui', 'render', 'art', 'icons', 'audio', 'sim', 'ai', 'map', 'path', 'data', 'dmath', 'net', 'i18n', 'lang-it', 'lang-pr'].map(f => `src/${f}.js`)];
+const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', ...['main', 'ui', 'render', 'art', 'icons', 'audio', 'sim', 'ai', 'map', 'geo', 'scen', 'path', 'data', 'dmath', 'net', 'i18n', 'lang-it', 'lang-pr'].map(f => `src/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('oathkeep-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
