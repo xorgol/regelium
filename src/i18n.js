@@ -1,5 +1,5 @@
 // Languages. The English text is the key, so a missing line falls back to English.
-import { UNITS, BLDS, TECHS, AGES, DECREES, CIVS, DIFFS, MAPS, SCENS, RES_NAME } from './data.js';
+import { UNITS, BLDS, TECHS, AGES, DECREES, CIVS, DIFFS, MAPS, SCENS, WILD, RES_NAME } from './data.js';
 import it from './lang-it.js';
 import pr from './lang-pr.js';
 export const LANGS = { en: 'English', it: 'Italiano', pr: 'Pramzàn' };
@@ -7,7 +7,7 @@ export const DICTS = { it, pr };
 const HTML = { en: 'en', it: 'it', pr: 'egl' }; // egl: Emilian
 // every name and description in the game data, kept in English so it can be switched back
 export const FIELDS = [];
-for (const set of [UNITS, BLDS, TECHS, AGES, DECREES, CIVS, DIFFS, MAPS, SCENS, ...Object.values(SCENS).map(s => s.who)]) for (const o of Object.values(set)) for (const f of ['name', 'desc', 'full', 'perk', 'lore', 'lead', 'brief', 'goal', 'razed', 'held', 'lost']) if (o[f]) FIELDS.push([o, f, o[f]]);
+for (const set of [UNITS, BLDS, TECHS, AGES, DECREES, CIVS, DIFFS, MAPS, WILD, SCENS, ...Object.values(SCENS).map(s => s.who)]) for (const o of Object.values(set)) for (const f of ['name', 'desc', 'full', 'perk', 'lore', 'lead', 'brief', 'goal', 'razed', 'held', 'lost']) if (o[f]) FIELDS.push([o, f, o[f]]);
 for (const r in RES_NAME) FIELDS.push([RES_NAME, r, RES_NAME[r]]);
 export let lang = 'en';
 export const tr = (s, v) => { const o = DICTS[lang]?.[s] ?? s; return v ? o.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m) : o; };

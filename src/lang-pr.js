@@ -137,4 +137,10 @@ export default {
   "Frederick is away. Strike now!": "Federico l'é lontan. Asalta adésa!",
   "Razed: {a} of {n}": "Butè zò: {a} su {n}",
   "Hold for {t}": "Tén dura {t}",
+  "Deer": "Sérv",
+  "Runs away. Settlers can hunt it for food.": "Al scapa. I paizan i pólon ciapärol pr'al magnär.",
+  "Wild boar": "Cinghiäl",
+  "Fights back. Hunt it with several settlers, or with soldiers.": "Al s' difénda. Agh vól pu paizan insèmma, o di soldè.",
+  "Wolf": "Lòv",
+  "Attacks settlers who come near. Soldiers drive it off.": "L'asalta i paizan ch'i s'avzénon. I soldè i l' mandon via.",
 };

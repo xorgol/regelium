@@ -120,6 +120,11 @@ export const SCENS = {
     razed: 'On 18 February 1248, while Frederick was out hunting, the people of Parma stormed Vittoria. They took his treasure and his crown, and he fled to Cremona.', held: 'The siege is broken and Parma is free. In 1248 its people did not wait: they stormed Vittoria while Frederick was out hunting.', lost: 'The legate is dead and the gates are open. Frederick has his victory.' },
 };
 for (const k in SCENS) Object.defineProperty(MAPS, k, { value: SCENS[k].map }); // found by name, but not listed as a land to pick
+export const WILD = {
+  deer: { name: 'Deer', hp: 8, food: 140, run: 1.8, desc: 'Runs away. Settlers can hunt it for food.' },
+  boar: { name: 'Wild boar', hp: 40, food: 260, atk: 5, run: 1.35, desc: 'Fights back. Hunt it with several settlers, or with soldiers.' },
+  wolf: { name: 'Wolf', hp: 28, food: 0, atk: 4, run: 1.45, desc: 'Attacks settlers who come near. Soldiers drive it off.' },
+};
 export const RCODE = { wood: 1, food: 2, gold: 3, stone: 4 };
 export const RNAME = [null, 'wood', 'food', 'gold', 'stone'];
 export const RATE = { wood: 0.62, food: 0.56, gold: 0.58, stone: 0.55 };

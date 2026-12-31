@@ -1,6 +1,6 @@
 import { BLDS, UNITS, COLORS, TICK, MAPS } from './data.js';
 import { stat, center } from './sim.js';
-import { TW, TH, INK, VELLUM, LEAF, unitSprite, bldSprite, treeSprite, resSprite, peakSprite, stump } from './art.js';
+import { TW, TH, INK, VELLUM, LEAF, unitSprite, bldSprite, treeSprite, resSprite, peakSprite, wildSprite, carcass, stump } from './art.js';
 import { VIEWS, toGrid } from './geo.js';
 import { WATER, SAND, MEADOW, EARTH, PEAK } from './map.js';
 const CH = 12, CS = 1.5;
@@ -89,10 +89,13 @@ export class View {
     for (let s = t0; s < t1; s++) { const lo = Math.max(Math.ceil(L / 32) - 2, -(n - 1)), hi = Math.floor(R / 32) + 2; for (let d = lo; d <= hi; d++) { if ((s + d) & 1) continue; const x = (s + d) / 2, y = (s - d) / 2; if (x < 0 || y < 0 || x >= n || y >= n) continue; const t = y * n + x, r = G.ter[t] === PEAK ? this.massif(x, y) : G.res[t]; if (r && (all || G.exp[t])) list.push({ d: s + 1, r, t, x, y }); } }
     for (const b of G.blds) { if (!(all || b.o === G.human || b.seen)) continue; const [a, y] = iso(b.x + b.s / 2, b.y + b.s / 2); if (a < L - 160 || a > R + 160 || y < T - 100 || y > B + 200) continue; list.push({ d: b.t === 'farm' ? -1 : b.x + b.y + b.s, b, a, y }); }
     for (const u of G.units) { if (u.gar || !(u.o === G.human || this.sees(u))) continue; const x = u._x === undefined ? u.x : u._x + (u.x - u._x) * al, y = u._y === undefined ? u.y : u._y + (u.y - u._y) * al, [a, b] = iso(x, y); u._a = a; u._b = b; if (a < L - 50 || a > R + 50 || b < T - 20 || b > B + 70) continue; list.push({ d: x + y, u, a, y: b }); }
+    for (const w of G.wild) { if (!this.sees(w)) continue; const x = w._x === undefined ? w.x : w._x + (w.x - w._x) * al, y = w._y === undefined ? w.y : w._y + (w.y - w._y) * al, [a, b] = iso(x, y); if (a > L - 50 && a < R + 50 && b > T - 20 && b < B + 60) list.push({ d: x + y, w, a, y: b }); }
     list.sort((p, q) => p.d - q.d); const tf = G.tick + al, over = [];
     for (const e of list) {
-      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !G.vis[e.t]; if (dim) g.globalAlpha = .45; put(e.r > 4 ? peakSprite((v * 4096 & 7) + (e.r === 6 ? 8 : 0)) : e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, e.r === 5 ? b - 16 : b + 2); g.globalAlpha = 1; }
-      else if (e.b) {
+      if (e.r) { const [a, b] = iso(e.x + .5, e.y + .5), v = h2(e.x, e.y, 7), jx = e.r === 1 ? (v - .5) * 12 : 0, dim = !all && !G.vis[e.t]; if (dim) g.globalAlpha = .45; put(G.meat[e.t] ? carcass(G.meat[e.t]) : e.r > 4 ? peakSprite((v * 4096 & 7) + (e.r === 6 ? 8 : 0)) : e.r === 1 ? treeSprite(v * 4096 & 7) : resSprite(e.r, v * 4096 & 3), a + jx, e.r === 5 ? b - 16 : b + 2); g.globalAlpha = 1; }
+      else if (e.w) {
+        const w = e.w, s = wildSprite(w.t, w.act === 'walk' ? ((now / (w.run ? 70 : 150) + w.id) | 0) % 6 : w.at > 0 && tf - w.at < 5 ? 7 : w.wait > 3 ? 6 : 0); if (w.dx - w.dy < 0) { g.save(); g.translate(e.a, 0); g.scale(-1, 1); put(s, 0, e.y); g.restore(); } else put(s, e.a, e.y);
+      } else if (e.b) {
         const b = e.b, m = stat(G, b).hp, sel = ui.sel.has(b.id), P = G.P[b.o], dim = !all && b.o !== G.human && !G.vis[(b.y + (b.s >> 1)) * n + b.x + (b.s >> 1)];
         if (sel) { const q = [[0, 0], [b.s, 0], [b.s, b.s], [0, b.s]].map(p => iso(b.x + p[0], b.y + p[1])); g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.6; g.strokeStyle = '#fff6d8'; g.stroke(); }
         const [a, y] = iso(b.x, b.y); if (dim) g.globalAlpha = .45; put(bldSprite(b.t, P.col, b.done ? 3 : Math.min(2, b.prog * 3 | 0)), a, y); g.globalAlpha = 1;

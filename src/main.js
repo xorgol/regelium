@@ -36,13 +36,14 @@ function events() {
     else if (e.e === 'march') { if (e.to === G.human) { Snd.play('march'); ui.toast(tr('{n} is marching on you', { n: G.P[e.o].name }), 'bad'); } }
     else if (e.e === 'fall') { if (me && net && !G.over) { fallen = true; setTimeout(fallenCard, 2200); } Snd.play('fall'); ui.toast(tr('{r} has fallen. {n} is no more.', { r: G.P[e.o].ruler, n: G.P[e.o].name }), me ? 'bad' : 'good'); }
     else if (e.e === 'news') { ui.toast(e.k === 'hunt' ? tr('Frederick is out hunting and a feint has drawn off half his men. Vittoria is weak!') : e.k === 'boats' ? tr('Boats from the Po got through with food and gold') : tr('The cathedral will be spared'), e.k === 'holy' ? '' : 'good'); if (e.k !== 'holy') Snd.play('age'); }
+    else if (e.e === 'hunted') { if (near) Snd.play('die'); }
     else if (e.e === 'decree') { if (me || near) Snd.play('decree'); }
     else if (near) Snd.play(e.e);
   } G.ev.length = 0;
 }
 function loop(now) {
   requestAnimationFrame(loop); if (!G) return; const dt = Math.min(.25, (now - last) / 1000); last = now;
-  if (net) { if (running && !G.over) net.pump(dt); if (!G) return; } else if (running && !G.over) { acc += dt * speed; let k = 0; while (acc >= TICK && k++ < 6) { for (const u of G.units) { u._x = u.x; u._y = u.y; } Sim.step(G); acc -= TICK; } if (acc > TICK) acc = 0; if (G.ev.length) events(); }
+  if (net) { if (running && !G.over) net.pump(dt); if (!G) return; } else if (running && !G.over) { acc += dt * speed; let k = 0; while (acc >= TICK && k++ < 6) { for (const l of [G.units, G.wild]) for (const u of l) { u._x = u.x; u._y = u.y; } Sim.step(G); acc -= TICK; } if (acc > TICK) acc = 0; if (G.ev.length) events(); }
   if (now - lastFog > 100) { lastFog = now; view.fogStep(); if ((view.mt = !view.mt)) view.miniStep(); } ui.frame(dt); if (now - lastUI > 200) { lastUI = now; ui.refresh(); }
   view.draw(ui, running ? Math.min(1, net ? net.alpha : acc / TICK) : 1, now); view.drawMini(now);
   if (G.over && !ended) { ended = true; netWait([], 0); if (!net) store.del(KEY); awake(false); ui.select([]); setTimeout(endScreen, 2200); }
@@ -78,7 +79,7 @@ function title() {
 // ---------- playing with friends ----------
 const netHooks = {
   lobby(s) { room = s; if (!G) lobby(); }, start(g) { room = null; begin(g); store.del('oathkeep.room'); ui.toast(tr('{r} rules {n}. Protect your lord.', { r: g.P[g.human].ruler, n: CIVS[g.P[g.human].civ].name }), 'good'); },
-  swap(g) { G = g; view.G = g; ui.G = g; ui.sig = ''; }, before() { for (const u of G.units) { u._x = u.x; u._y = u.y; } }, after() { if (net) { G = net.G; if (G.ev.length) events(); } },
+  swap(g) { G = g; view.G = g; ui.G = g; ui.sig = ''; }, before() { for (const l of [G.units, G.wild]) for (const u of l) { u._x = u.x; u._y = u.y; } }, after() { if (net) { G = net.G; if (G.ev.length) events(); } },
   wait: (who, ms) => netWait(who, ms), error(text) { net = null; room = null; card(`<h2>${tr('No match yet')}</h2><p>${tr(text)}</p><button class="big" data-a="friends">${tr('Try again')}</button><button class="big alt" data-a="home">${tr('Main menu')}</button>`); },
   end(why, g) { // everyone holds the full match, so it can carry on alone
     net = null; netWait([], 0); running = false; const alone = g && !g.over && g.P[g.human].alive; ended = true; card(`<h2>${tr('Match interrupted')}</h2><p>${tr(why)}</p>${alone ? `<button class="big" data-a="alone">${tr('Play on against the computer')}</button>` : ''}<button class="big ${alone ? 'alt' : ''}" data-a="home">${tr('Main menu')}</button>`); },

@@ -1,4 +1,4 @@
-import { RES, RES_NAME, UNITS, BLDS, BUILD_MENU, TECHS, AGES, DECREES, isMil } from './data.js';
+import { RES, RES_NAME, UNITS, BLDS, BUILD_MENU, TECHS, AGES, DECREES, isMil, WILD } from './data.js';
 import * as Sim from './sim.js';
 import { razed } from './scen.js';
 import { iconURL } from './art.js';
@@ -39,6 +39,7 @@ export class UI {
     for (const b of G.blds) { if (!(b.o === G.human || b.seen || G.human < 0)) continue; const [x, y] = v.toScreen(b.x + b.s / 2, b.y + b.s / 2), z = v.cam.z, dx = Math.abs(sx - x) / z, dy = (sy - y) / z, [tx, ty] = v.toWorld(sx, sy); const foot = tx >= b.x && tx < b.x + b.s && ty >= b.y && ty < b.y + b.s, wall = b.t !== 'farm' && dx < b.s * 24 && dy < 0 && dy > -(b.s > 3 ? 85 : b.s > 1 ? 38 : 30); if ((foot || wall) && b.x + b.y + (b.t === 'farm' ? 0 : 1) > bd) { bd = b.x + b.y + 1; best = b; } }
     return best;
   }
+  wildAt(sx, sy, touch) { const G = this.G, v = this.v; let best = null, bs = touch ? 32 : 20; for (const w of G.wild) { if (!v.sees(w)) continue; const [x, y] = v.toScreen(w.x, w.y), d = Math.hypot(x - sx, (y - 9 * v.cam.z - sy) * .85); if (d < bs) { bs = d; best = w; } } return best; }
   resAt(sx, sy) { const G = this.G, n = G.n; for (const dy of [0, 14, 28]) { const [x, y] = this.v.toWorld(sx, sy + dy * this.v.cam.z), t = (y | 0) * n + (x | 0); if (x > 0 && y > 0 && x < n && y < n && G.res[t] && G.exp[t]) return t; } return -1; }
 
   // ---------- commands ----------
@@ -47,6 +48,7 @@ export class UI {
     const mark = (c, a = x, b = y) => { this.v.add({ e: 'mark', x: a, y: b, c }); play('go'); };
     if (this.mode === 'amove' && !(e && e.o !== G.human)) { this.mode = null; this.act({ t: 'amove', ids, x, y }); mark('#ff8d70'); this.refresh(true); return true; } this.mode = null;
     if (e && e.o !== G.human) { this.act({ t: 'attack', ids, id: e.id }); mark('#ff5a3c', ...Sim.center(e)); return true; }
+    const w = !e && this.wildAt(sx, sy, touch); if (w) { this.act({ t: 'attack', ids, id: w.id }); mark('#ff5a3c', w.x, w.y); return true; }
     if (e && e.k === 'b') {
       const m = Sim.stat(G, e).hp, c = Sim.center(e);
       if (S.length && (!e.done || e.hp < m - 1)) { this.act({ t: 'build', ids: sid, id: e.id }); mark('#e3b23c', ...c); return true; }
@@ -66,7 +68,7 @@ export class UI {
     const e = this.pick(sx, sy, touch);
     if (dbl && e?.k === 'u' && e.o === this.G.human) return this.select(this.G.units.filter(u => { if (u.o !== e.o || u.t !== e.t || u.gar) return false; const [x, y] = this.v.toScreen(u.x, u.y); return x > 0 && y > 0 && x < this.v.w && y < this.v.h; }));
     if (touch || this.mode === 'amove') { if (this.order(sx, sy, touch)) return; }
-    if (e) this.select([e], shift); else this.select([]);
+    if (e) return this.select([e], shift); const w = this.wildAt(sx, sy, touch); if (w) { const d = WILD[w.t]; this.toast(`${d.name}. ${d.desc}`); } this.select([]);
   }
   setRally(sx, sy) { const b = this.mine().filter(z => z.k === 'b'), [x, y] = this.v.toWorld(sx, sy), t = this.resAt(sx, sy), r = t >= 0 ? { x: t % this.G.n + .5, y: (t / this.G.n | 0) + .5 } : { x, y }; if (b.length) { this.act({ t: 'rally', ids: b.map(z => z.id), ...r }); this.rally = r; play('go'); } this.refresh(true); }
   boxSelect() { const [a, b, c, d] = this.box, x0 = Math.min(a, c), x1 = Math.max(a, c), y0 = Math.min(b, d), y1 = Math.max(b, d); let l = this.G.units.filter(u => { if (u.o !== this.G.human || u.gar) return false; const [x, y] = this.v.toScreen(u.x, u.y), q = y - 12 * this.v.cam.z; return x >= x0 && x <= x1 && q >= y0 && q <= y1; }); const mil = l.filter(u => isMil(u.t)); if (mil.length && l.filter(u => u.t === 'settler').length < mil.length * 2) l = mil; else if (mil.length) l = l.filter(u => u.t === 'settler'); else if (l.length > 1) l = l.filter(u => u.t !== 'sovereign'); this.box = null; if (l.length) this.select(l); }

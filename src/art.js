@@ -181,6 +181,23 @@ export function peakSprite(v) { return v > 7 ? sheet('pk' + v, 92, 64, 46, 48, g
   if (v % 4 === 0) poly(g, [[t - 13, -h * .82], [t, -h], [t + 13, -h * .83], [t + 5, -h * .74], [t, -h * .81], [t - 6, -h * .73]], '#fbf6e8', 1);
   for (const [a, b] of [[-32, .3], [-14, .55], [-6, .74], [t + 16, .55], [30, .3]]) line(g, a, -h * b, a - 6, -h * b + 14, 1); for (let i = 0; i < 9; i++) { const x = -46 + q() * 92, y = 2 + q() * (20 - Math.abs(x) * .32); oval(g, x, y - 4, 5.4, 5, i % 2 ? '#5f7d3c' : '#4c6b3b', 1); }
 }); }
+// frame 0 stands, 1-5 walk, 6 grazes or sniffs, 7 lunges
+export function wildSprite(t, f) { return sheet('w' + t + f, 72, 64, 34, 50, g => {
+  const a = f > 0 && f < 6 ? Math.sin(f / 6 * 6.28) * 4 : 0, low = f === 6, go = f === 7 ? 4 : 0; g.globalAlpha = .22; oval(g, 0, 0, t === 'deer' ? 13 : 12, 4.5, INK, 0); g.globalAlpha = 1; g.translate(go, 0);
+  const legs = (xs, h, w, c) => xs.forEach((x, i) => { const k = i % 2 ? a : -a; line(g, x, -h, x + k, 0, w + 1.6); line(g, x, -h, x + k, 0, w, c); });
+  if (t === 'deer') {
+    legs([-8, -5, 7, 10], 11, 1.5, '#a5683a'); oval(g, 0, -14, 12, 5.8, '#c07f48'); oval(g, -1, -11.5, 8, 2.6, '#e6c79a', 0); oval(g, -12, -15, 2.2, 2.6, '#fbf3da', .8);
+    g.save(); g.translate(9, -16); if (low) g.rotate(1.35); poly(g, [[-3, 2], [3, -12], [8, -12], [4, 3]], '#c07f48'); oval(g, 8.5, -13.5, 5, 3, '#c07f48'); oval(g, 12.6, -12.8, 1.1, 1, INK, 0); oval(g, 8.6, -14.4, .8, .9, INK, 0); oval(g, 3, -15.5, 2.6, 1.2, '#a5683a', .9);
+    for (const s of [0, 3]) { line(g, 5 + s, -16, 3 + s, -24, 1.7); line(g, 4 + s, -20, 8 + s, -24, 1.5); line(g, 3 + s, -24, 5 + s, -28, 1.5); } g.restore();
+  } else if (t === 'boar') {
+    legs([-8, -4, 6, 9], 7, 2.2, '#3d3028'); poly(g, [[-13, -8], [-11, -15], [-2, -19], [8, -18], [13, -12], [11, -6], [-9, -5]], '#5d483a'); for (let i = 0; i < 8; i++) line(g, -10 + i * 2.6, -15 - (i > 2 && i < 7 ? 3 : 1), -12 + i * 2.6, -19 - (i > 2 && i < 7 ? 3 : 0), 1.3); line(g, -13, -11, -17, -9, 1.3);
+    g.save(); g.translate(10, -11); if (low) g.rotate(.5); poly(g, [[-3, -6], [5, -4], [12, 1], [12, 4], [2, 5], [-4, 4]], '#4a392e'); poly(g, [[-2, -5], [0, -11], [3, -5]], '#5d483a', 1); oval(g, 4, -1.5, .9, .9, '#fbf3da', 0); poly(g, [[8, 3], [11, -2], [10, 4]], '#fbf3da', .8); g.restore();
+  } else {
+    legs([-8, -5, 6, 9], 9, 1.8, '#6c6a66'); poly(g, [[-11, -14], [-20, -10], [-22, -5], [-15, -8], [-10, -9]], '#7d7a74', 1.1); poly(g, [[-12, -13], [-4, -16], [7, -18], [12, -13], [9, -7], [-9, -7]], '#8c8982'); poly(g, [[-7, -9], [8, -10], [8, -7], [-8, -7]], '#cfc8b8', 0);
+    g.save(); g.translate(9, -14); if (low) g.rotate(.7); poly(g, [[-3, 3], [-2, -6], [0, -11], [3, -7], [5, -10], [7, -5], [14, -1], [13, 2], [5, 4]], '#8c8982'); oval(g, 13.6, -.4, 1.2, 1.1, INK, 0); oval(g, 6.6, -3, .9, .8, '#e3b23c', 0); poly(g, [[5, 4], [13, 2], [6, .8]], '#cfc8b8', 0); g.restore();
+  }
+}); }
+export function carcass(t) { return sheet('cc' + t, 60, 40, 30, 26, g => { const c = t === 'boar' ? ['#5d483a', '#3d3028'] : ['#c07f48', '#a5683a']; g.globalAlpha = .22; oval(g, 0, 2, 17, 6, INK, 0); g.globalAlpha = 1; for (const x of [-8, -3, 5, 9]) line(g, x, -2, x + 5, 5, 2.4, c[1]); oval(g, 0, -4, 13, 6, c[0]); oval(g, 1, -3, 6, 3.2, '#b5414a', .9); for (const x of [-2, 1, 4]) line(g, x, -5.4, x + .6, -.8, 1.1, '#fbf3da'); oval(g, 15, 0, 5, 3, c[0]); }); }
 export function stump() { return sheet('stump', 30, 20, 15, 12, g => { oval(g, 0, 0, 5, 3, WOODC[2]); poly(g, [[-5, 0], [-4.5, -4], [4.5, -4], [5, 0]], WOODC[2], 0); oval(g, 0, -4, 4.6, 2.6, '#e6c18a', 1); }); }
 
 export function iconURL(kind, key, col) { // buttons reuse the real sprites

@@ -132,4 +132,10 @@ export default {
   "Frederick is away. Strike now!": "Federico è lontano. Attacca ora!",
   "Razed: {a} of {n}": "Distrutti: {a} su {n}",
   "Hold for {t}": "Resisti per {t}",
+  "Deer": "Cervo",
+  "Runs away. Settlers can hunt it for food.": "Scappa. I coloni possono cacciarlo per il cibo.",
+  "Wild boar": "Cinghiale",
+  "Fights back. Hunt it with several settlers, or with soldiers.": "Si difende. Caccialo con più coloni o con i soldati.",
+  "Wolf": "Lupo",
+  "Attacks settlers who come near. Soldiers drive it off.": "Attacca i coloni che si avvicinano. I soldati lo respingono.",
 };

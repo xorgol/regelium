@@ -31,7 +31,7 @@ export function stepAI(G, p) {
     if (!danger && now < 60 && now > 4 && !decreeBlock(G, p.i)) decree(G, p.i, 'harvest');
     if (danger && !decreeBlock(G, p.i)) decree(G, p.i, 'hearth');
     if (safe && safe.gar.length < BLDS[safe.t].gar) { if (s.order?.k !== 'garrison' && now > 5) setOrder(s, { k: 'garrison', id: safe.id }); }
-    else if (danger && !s.order) { const a = atan2(s.y - p.ay, s.x - p.ax) + (rng(G) - .5) * 1.5; command(G, [s.id], { k: 'move', x: Math.max(2, Math.min(G.n - 2, s.x + cos(a) * 8)), y: Math.max(2, Math.min(G.n - 2, s.y + sin(a) * 8)) }); }
+    else if (danger && s.order?.k !== 'move') { const a = atan2(s.y - p.ay, s.x - p.ax) + (rng(G) - .5) * 1.5; command(G, [s.id], { k: 'move', x: Math.max(2, Math.min(G.n - 2, s.x + cos(a) * 8)), y: Math.max(2, Math.min(G.n - 2, s.y + sin(a) * 8)) }); }
   }
   sov();
 

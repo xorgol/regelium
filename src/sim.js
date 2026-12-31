@@ -5,6 +5,7 @@ import { Pather, rectDist } from './path.js';
 import { makeMap, rng, WATER, barred } from './map.js';
 import { stepAI, initAI } from './ai.js';
 import { setup, stepScen } from './scen.js';
+import { stock, stepWild, hurtWild } from './wild.js';
 
 export const SIZE = { 2: 72, 3: 86, 4: 98 };
 const HC = 3; // spatial hash cell
@@ -43,7 +44,7 @@ export function newGame(o) {
     for (const d of [-.9, .9]) spawn(G, p.i, 'spearman', s.x + cos(f + d) * 4.6, s.y + sin(f + d) * 4.6);
     if (p.ai) initAI(G, p);
   }
-  if (o.scen) setup(G); for (const p of G.P) nameOf(G, p);
+  if (o.scen) setup(G); stock(G); for (const p of G.P) nameOf(G, p);
   recount(G); updateVis(G);
   return G;
 }
@@ -55,7 +56,7 @@ export function clearRect(G, x, y, s) {
 }
 // derived, non-serialised state
 export function init(G) {
-  G.byId = new Map(); G.units.forEach(u => G.byId.set(u.id, u)); G.blds.forEach(b => G.byId.set(b.id, b));
+  G.byId = new Map(); G.units.forEach(u => G.byId.set(u.id, u)); G.blds.forEach(b => G.byId.set(b.id, b)); G.wild ||= []; G.meat ||= {}; G.ws ||= 1; G.wild.forEach(w => G.byId.set(w.id, w));
   G.pather = new Pather(G.n); G.hw = Math.ceil(G.n / HC); G.hash = Array.from({ length: G.hw * G.hw }, () => []);
   G.wk = new Map(); G.ev = []; // what each person has seen is part of the shared state, as it limits building
   G.exps ||= {}; G.viss = {}; for (const p of G.P) if (p.hum) { G.exps[p.i] ||= new Uint8Array(G.n * G.n); G.viss[p.i] = new Uint8Array(G.n * G.n); }
@@ -181,7 +182,7 @@ export function kill(G, e, by) {
   if (!G.byId.has(e.id)) return;
   const [x, y] = center(e); G.ev.push({ e: e.k === 'b' ? 'collapse' : 'die', x, y, s: e.s, t: e.t, o: e.o, dx: e.dx, dy: e.dy });
   if (e.k === 'b') removeBld(G, e); else removeUnit(G, e);
-  if (by != null && by !== e.o) { G.P[by].kills++; G.P[e.o].lost++; }
+  if (by != null && by >= 0 && by !== e.o) { G.P[by].kills++; G.P[e.o].lost++; }
   if (e.t === 'sovereign') fall(G, G.P[e.o], by);
 }
 function fall(G, p, by) {
@@ -362,8 +363,10 @@ function separate(G) {
 }
 
 // ---------- combat ----------
+const GUARD = 4; // a lord fights what comes close, but does not run after it
+const eye = (u, s) => (u.t === 'sovereign' ? GUARD : s.los);
 export function hurt(G, src, t, mul = 1) { // src: {o, atk, type, bonus, id}
-  if (!G.byId.has(t.id) || t.holy) return; const s = stat(G, t); let d = Math.max(0, src.atk - (src.type === 'p' ? s.ap : s.am));
+  if (!G.byId.has(t.id) || t.holy) return; if (t.k === 'w') return hurtWild(G, src, t, src.atk * mul); const s = stat(G, t); let d = Math.max(0, src.atk - (src.type === 'p' ? s.ap : s.am));
   for (const k in src.bonus || {}) if (s.tags.includes(k)) d += src.bonus[k];
   t.hp -= Math.max(1, d) * mul; const p = G.P[t.o], [x, y] = center(t);
   if (src.o !== t.o) {
@@ -372,8 +375,8 @@ export function hurt(G, src, t, mul = 1) { // src: {o, atk, type, bonus, id}
     p.alert = G.tick; p.ax = x; p.ay = y; t.hurt = G.tick;
   }
   if (t.hp <= 0) return kill(G, t, src.o);
-  if (t.k === 'u' && !t.gar && isMil(t.t) && UNITS[t.t].atk && !UNITS[t.t].bldOnly && (!t.order || (t.order.k === 'amove')) && !t.stance) {
-    const a = G.byId.get(src.id); if (a?.k === 'u' && !a.gar) setOrder(t, { k: 'attack', id: a.id, auto: 1, ret: [t.x, t.y], am: t.order });
+  if (t.k === 'u' && !t.gar && t.t !== 'settler' && UNITS[t.t].atk && !UNITS[t.t].bldOnly && (!t.order || (t.order.k === 'amove')) && !t.stance) {
+    const a = G.byId.get(src.id); if ((a?.k === 'u' || a?.k === 'w') && !a.gar && (t.t !== 'sovereign' || hypot(a.x - t.x, a.y - t.y) < GUARD)) setOrder(t, { k: 'attack', id: a.id, auto: 1, ret: [t.x, t.y], am: t.order });
   }
 }
 function fire(G, from, s, t, mul, z) {
@@ -401,6 +404,7 @@ export function findFoe(G, u, r, blds) {
     let c = d + (v.t === 'settler' ? 2.5 : 0); if (v.t === 'sovereign') c -= 2; if (s.bonus) for (const t of UNITS[v.t].tags) if (s.bonus[t]) c -= 1;
     if (c < bs) { bs = c; best = v; }
   });
+  if (!best && !s.bldOnly) for (const w of G.wild) if (w.t === 'wolf' || w.foe) { const d = hypot(w.x - u.x, w.y - u.y); if (d < Math.min(r, 5) && d < bs && !(s.minr && d < s.minr)) { bs = d; best = w; } }
   if (!best && (blds || s.bldOnly || s.minr)) for (const b of G.blds) {
     if (b.o === u.o || b.t === 'wall' || b.holy) continue; const d = rectDist(u.x, u.y, rectOf(b)); if (d > r) continue;
     const c = d + (BLDS[b.t].atk ? 0 : 1.5) + (b.t === 'farm' ? 4 : 0); if (c < bs) { bs = c; best = b; }
@@ -410,14 +414,14 @@ export function findFoe(G, u, r, blds) {
 function stepAttack(G, u) {
   const o = u.order, s = stat(G, u); let t = G.byId.get(o.id);
   const next = () => {
-    const f = !u.stance && (o.auto || o.am) && findFoe(G, u, s.los, !!o.am);
+    const f = !u.stance && (o.auto || o.am) && findFoe(G, u, eye(u, s), !!o.am);
     if (f) setOrder(u, { ...o, id: f.id }); else setOrder(u, o.am || (o.ret && hypot(o.ret[0] - u.x, o.ret[1] - u.y) > 2 ? { k: 'move', x: o.ret[0], y: o.ret[1] } : null));
   };
   if (!t || hidden(t) || t.o === u.o) return next();
-  if (o.auto && !o.am && o.ret && hypot(o.ret[0] - u.x, o.ret[1] - u.y) > 11) return setOrder(u, { k: 'move', x: o.ret[0], y: o.ret[1] });
+  if (o.auto && !o.am && o.ret && hypot(o.ret[0] - u.x, o.ret[1] - u.y) > (u.t === 'sovereign' ? GUARD + 1 : 11)) return setOrder(u, { k: 'move', x: o.ret[0], y: o.ret[1] });
   // soldiers hacking at a building should turn on troops that show up
   if (o.am && t.k === 'b' && !s.bldOnly && (G.tick + u.id) % 8 === 0) { const f = findFoe(G, u, s.los, false); if (f?.k === 'u') return setOrder(u, { ...o, id: f.id }); }
-  const rect = rectOf(t), reach = s.rng || (t.k === 'b' ? .78 : .85), d = rectDist(u.x, u.y, rect);
+  const hunt = t.k === 'w' && u.t === 'settler', rect = rectOf(t), reach = hunt ? 3.2 : s.rng || (t.k === 'b' ? .78 : .85), d = rectDist(u.x, u.y, rect);
   if (s.minr && d < s.minr) { if (o.auto || o.am) next(); return; }
   if (u.stance && d > reach + .1 && o.auto) return setOrder(u, null);
   const m = moveTo(G, u, rect, reach);
@@ -430,7 +434,7 @@ function stepAttack(G, u) {
     if (u.cool <= 0) {
       u.cool = s.rel; u.at = G.tick; const mul = u.buff > G.tick ? 1.25 : 1;
       G.ev.push({ e: s.rng ? (s.aoe ? 'sling' : 'shoot') : s.bldOnly ? 'ram' : 'hit', x: u.x, y: u.y });
-      if (s.rng) fire(G, u, s, t, mul, .5); else hurt(G, { o: u.o, atk: s.atk, type: 'm', bonus: s.bonus, id: u.id }, t, mul);
+      if (hunt) fire(G, u, { atk: s.atk, type: 'p' }, t, 1, .5); else if (s.rng) fire(G, u, s, t, mul, .5); else hurt(G, { o: u.o, atk: s.atk, type: 'm', bonus: s.bonus, id: u.id }, t, mul);
     }
   }
 }
@@ -478,7 +482,7 @@ function stepGather(G, u) {
   if (m === 1) {
     u.act = 'work'; u.dx = x + .5 - u.x; u.dy = y + .5 - u.y; const k = Math.min(gatherRate(G, u, o.r), G.amt[o.tile]);
     if (!u.carry || u.carry.r !== o.r) u.carry = { r: o.r, n: 0 }; u.carry.n += k; G.amt[o.tile] -= k; o.fail = 0;
-    if (G.amt[o.tile] <= .001) { G.res[o.tile] = 0; G.amt[o.tile] = 0; G.ev.push({ e: 'gone', tile: o.tile, r: o.r }); }
+    if (G.amt[o.tile] <= .001) { G.res[o.tile] = 0; G.amt[o.tile] = 0; delete G.meat[o.tile]; G.ev.push({ e: 'gone', tile: o.tile, r: o.r }); }
     if ((G.tick + u.id) % 11 === 0) G.ev.push({ e: o.r === 'wood' ? 'chop' : o.r === 'food' ? 'pickb' : 'mine', x: u.x, y: u.y });
   }
 }
@@ -533,7 +537,7 @@ function stepUnit(G, u) {
   if (!o) {
     if ((G.tick + u.id) % 5) return;
     if (s.heal) { forNear(G, u.x, u.y, 7, v => { if (!u.order && v.o === u.o && v !== u && v.hp < stat(G, v).hp - 1 && !UNITS[v.t].tags.includes('siege')) setOrder(u, { k: 'heal', id: v.id, auto: 1 }); }); return; }
-    if (!isMil(u.t) || s.bldOnly) return; const f = findFoe(G, u, u.stance ? (s.rng || 1.2) : s.los, false);
+    if (u.t === 'settler' || s.bldOnly) return; const f = findFoe(G, u, u.stance ? (s.rng || 1.2) : eye(u, s), false);
     if (f) setOrder(u, { k: 'attack', id: f.id, auto: 1, ret: [u.x, u.y] }); return;
   }
   switch (o.k) {
@@ -609,6 +613,7 @@ const F = new Float64Array(1), U = new Uint32Array(F.buffer);
 export function checksum(G) {
   let h = G.tick | 0; const add = v => { F[0] = v || 0; h = Math.imul(h ^ U[0], 16777619); h = Math.imul(h ^ U[1], 16777619); h ^= h >>> 13; };
   add(G.rs); add(G.nid); add(G.proj.length); for (const u of G.units) { add(u.id); add(u.x); add(u.y); add(u.hp); } for (const b of G.blds) { add(b.id); add(b.hp); add(b.q.length); }
+  add(G.ws); for (const w of G.wild) { add(w.x); add(w.y); add(w.hp); }
   for (const p of G.P) { for (const r of RES) add(p.res[r]); add(p.age); add(p.pop); } return h >>> 0;
 }
 
@@ -671,6 +676,6 @@ export function step(G) {
   for (let i = 0; i < k; i++) { const u = us[(i + off) % k]; if (G.byId.has(u.id)) stepUnit(G, u); }
   separate(G); for (const b of G.blds.slice()) if (G.byId.has(b.id)) stepBld(G, b); stepProj(G);
   for (const p of G.P) if (p.ai && p.alive && (G.tick + p.i * 3) % 10 === 0) stepAI(G, p);
-  if (G.opts.scen && G.tick % 10 === 0) stepScen(G);
+  stepWild(G); if (G.opts.scen && G.tick % 10 === 0) stepScen(G);
   if (G.tick % 3 === 0) updateVis(G);
 }
