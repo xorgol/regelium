@@ -36,7 +36,7 @@ class Link { // messages to and from one player, with long ones split up
 // ---------- host ----------
 // hooks: lobby(state), start(G), swap(G), before(), after(), wait(list), end(reason), error(text)
 export class Host {
-  constructor(hooks, me, opt) { this.h = hooks; this.host = true; this.slots = [{ name: me.name, civ: me.civ, me: true, on: true }]; this.opt = { map: opt.map, diff: opt.diff, ais: 0 }; this.queue = []; this.watchers = []; this.phase = 'lobby'; this.epoch = 0; }
+  constructor(hooks, me, opt) { this.h = hooks; this.host = true; this.slots = [{ name: me.name, civ: me.civ, me: true, on: true }]; this.opt = { map: opt.map, diff: opt.diff, siege: opt.siege || '', ais: 0 }; this.queue = []; this.watchers = []; this.phase = 'lobby'; this.epoch = 0; }
   get people() { return [...this.slots, ...this.watchers]; }
   room() { return this.watchers.length < (this.phase === 'lobby' ? 2 : LINKS + 1 - this.slots.length); }
   // what a refreshed page needs to go on hosting the same room
@@ -88,10 +88,10 @@ export class Host {
   set(k, v) { this.opt[k] = v; this.push(); }
   told() { const who = this.watchers.map(w => w.name); if (this.phase !== 'game') return; for (const s of this.people) s.link?.send({ k: 'watchers', who }); this.h.watching?.(who); }
   get ready() { return this.slots.length > 1 || (this.watchers.length > 0 && this.opt.ais > 0); }
-  view(you) { const ais = this.opt.ais = Math.max(0, Math.min(this.opt.ais, 4 - this.slots.length)); return { k: 'lobby', you, code: this.code, live: this.live, players: this.slots.map(s => ({ name: s.name, civ: s.civ })), map: this.opt.map, diff: this.opt.diff, ais, watch: this.watchers.map(w => w.name), ready: this.ready }; }
+  view(you) { const ais = this.opt.ais = Math.max(0, Math.min(this.opt.ais, 4 - this.slots.length)); return { k: 'lobby', you, code: this.code, live: this.live, players: this.slots.map(s => ({ name: s.name, civ: s.civ })), map: this.opt.map, diff: this.opt.diff, siege: this.opt.siege, ais, watch: this.watchers.map(w => w.name), ready: this.ready }; }
   push() { this.slots.forEach((s, i) => s.link?.send(this.view(i))); for (const w of this.watchers) w.link?.send(this.view(-1)); if (this.phase === 'lobby') this.h.lobby(this.view(0)); }
   start(seed = crypto.getRandomValues(new Int32Array(1))[0]) {
-    this.view(0); if (!this.ready) return; this.G = newGame({ humans: this.slots.map(s => ({ civ: s.civ, nick: s.name })), foes: this.opt.ais, diff: this.opt.diff, map: this.opt.map, seed }); this.phase = 'game'; this.resync(true); this.h.start(this.G); if (this.watchers.length) this.told();
+    this.view(0); if (!this.ready) return; this.G = newGame({ humans: this.slots.map(s => ({ civ: s.civ, nick: s.name })), foes: this.opt.ais, diff: this.opt.diff, map: this.opt.map, siege: this.opt.siege, seed }); this.phase = 'game'; this.resync(true); this.h.start(this.G); if (this.watchers.length) this.told();
   }
   resync(first) { // everyone, host included, restarts from one identical snapshot
     const s = save(this.G); this.epoch++; this.G = load(s); setLocal(this.G, 0); this.sums = new Map(); this.slots.forEach((p, i) => { p.ack = this.G.tick; p.link?.send({ k: 'snap', e: this.epoch, you: i, s }); }); for (const w of this.watchers) w.ack = this.G.tick, w.link?.send({ k: 'snap', e: this.epoch, you: -1, s }); if (!first) this.h.swap(this.G);
@@ -138,7 +138,7 @@ export class Guest {
     if (this.dead) return;
     if (m.k === 'no') { if (this.phase === 'game') return this.over(String(m.why).slice(0, 200)); this.leave(); return this.h.error(String(m.why).slice(0, 200)); }
     if (m.k === 'end') { if (this.phase === 'game') { if (this.G?.over) return this.leave(); return this.over('The host has left the match.'); } this.leave(); return this.h.error('The host closed the room.'); }
-    if (m.k === 'lobby' && this.phase !== 'game') { if (!Array.isArray(m.players)) return; this.phase = 'lobby'; this.tries = 0; this.h.lobby({ ...m, map: Object.hasOwn(MAPS, m.map) ? m.map : 'heath', diff: Object.hasOwn(DIFFS, m.diff) ? m.diff : 'knight', ais: m.ais | 0, watch: names(m.watch), code: this.code, live: true, players: m.players.slice(0, 4).filter(p => Object.hasOwn(CIVS, p?.civ)).map(p => ({ name: cleanName(p.name), civ: p.civ })) }); }
+    if (m.k === 'lobby' && this.phase !== 'game') { if (!Array.isArray(m.players)) return; this.phase = 'lobby'; this.tries = 0; this.h.lobby({ ...m, map: Object.hasOwn(MAPS, m.map) ? m.map : 'heath', diff: Object.hasOwn(DIFFS, m.diff) ? m.diff : 'knight', ais: m.ais | 0, siege: m.siege ? '1' : '', watch: names(m.watch), code: this.code, live: true, players: m.players.slice(0, 4).filter(p => Object.hasOwn(CIVS, p?.civ)).map(p => ({ name: cleanName(p.name), civ: p.civ })) }); }
     if (m.k === 'snap') {
       let G; try { G = load(String(m.s)); for (const p of G.P) { const c = CIVS[p.civ]; p.nick = cleanName(p.nick); if (!c) throw new Error('bad power'); nameOf(G, p); p.kills |= 0; p.lost |= 0; } if (this.watch ? m.you !== -1 : !G.P[m.you] || G.P[m.you].calm) throw new Error('bad seat'); } catch (e) { console.error(e); return this.over('The match data did not arrive correctly.'); }
       setLocal(G, m.you | 0); const first = this.phase !== 'game'; this.phase = 'game'; this.G = G; this.epoch = m.e; this.buf = []; this.tries = 0; this.heard = performance.now(); this.stalled = this.held = false; this.h.wait([], 0); first ? this.h.start(G) : this.h.swap(G); this.ack();

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, step, save, load, checksum, kill, sovereignOf, findRes, apply, addBld, setOrder, spawn, hurt } from '../src/sim.js';
+import { newGame, step, save, load, checksum, kill, sovereignOf, findRes, apply, addBld, setOrder, spawn, hurt, stat } from '../src/sim.js';
 import { MAPS, isMil } from '../src/data.js';
 import { PEAK, WATER } from '../src/map.js';
+import { initAI } from '../src/ai.js';
 import { razed } from '../src/scen.js';
 import { inside, RING } from '../src/city.js';
 const mk = (scen, o = {}) => newGame({ scen, civ: 'landi', foes: 3, map: 'heath', diff: 'knight', seed: 3, ...o });
@@ -72,5 +73,26 @@ test('siege: Parma stands whole, every gate and bridge can be crossed, and nobod
 test('siege: boats need Cornocchio, and the townspeople join when Frederick hunts', () => {
   const G = mk('siege'), v = G.P[2]; G.P[1].ai = null; assert.equal(v.liege, 0); assert.equal(G.P[4].liege, 1); const at = () => { let k; G.tick = (Math.floor(G.tick / 2400) + 1) * 2400 - 3; for (let i = 0; i < 8; i++) { step(G); for (const e of G.ev) if (e.k === 'boats' || e.k === 'noboats') k = e.k; G.ev.length = 0; } return k; };
   assert.equal(at(), 'boats'); v.liege = 1; assert.equal(at(), 'noboats'); v.liege = 0;
-  G.P[1].ai = { diff: 'squire', next: 1e9, wave: 99, every: 9, mode: 'grow', n: 0, troop: [] }; const men = () => G.units.filter(u => !u.o && isMil(u.t)).length, was = men(); G.tick = G.goal.end * .7 - 5; for (let i = 0; i < 12; i++) step(G); assert.ok(men() >= was + 15); assert.ok(G.P[1].ai.rest > G.tick / 10);
+  G.P[1].ai = { diff: 'squire', next: 1e9, wave: 99, every: 9, mode: 'grow', n: 0, troop: [] }; const men = () => G.units.filter(u => !u.o && isMil(u.t)).length, was = men(); G.tick = G.goal.end * .7 - 5; for (let i = 0; i < 12; i++) step(G); assert.ok(men() >= was + 15); assert.ok(G.P[1].ai.lull > G.tick / 10);
+});
+test('with sieges on, a village castle has to be broken before the village yields', () => {
+  for (const siege of ['', '1']) {
+    const G = newGame({ civ: 'parma', foes: 1, map: 'province', diff: 'knight', seed: 4, siege }); G.P[1].ai = null; for (const v of G.P.filter(p => p.calm)) {
+      const cs = G.blds.filter(b => b.o === v.i && (b.t === 'keep' || b.t === 'tower')), src = { o: 0, atk: 999, type: 'm', id: 0 }, news = []; const go = n => { for (let i = 0; i < n; i++) { step(G); news.push(...G.ev.filter(e => e.k === 'fort')); G.ev.length = 0; } };
+      for (const g of guards(G, v.i)) hurt(G, src, g); go(40); if (!siege || !cs.length) { assert.equal(v.liege, 0, 'opens its gates'); assert.equal(news.length, 0); continue; }
+      assert.equal(v.liege, undefined); assert.equal(news.length, 1, 'said once'); const L = load(save(G)); assert.equal(checksum(L), checksum(G));
+      for (const b of cs) { go(20); assert.equal(v.liege, undefined); b.hp = stat(G, b).hp * .2; } go(20); assert.equal(v.liege, 0); assert.ok(cs.every(b => G.byId.has(b.id) && b.hp >= stat(G, b).hp * .5 - 1), 'patched up');
+      // and the same to take it back, garrison or not
+      for (const u of G.units.slice()) if (!u.o && isMil(u.t) && u.t !== 'sovereign') kill(G, u); const foes = Array.from({ length: 5 }, (_, i) => spawn(G, 1, 'swordsman', v.start.x + 5 + i, v.start.y + 5)); const hold = () => { for (const u of foes) { u.stance = 1; u.order = null; u.hp = 60; } };
+      for (let i = 0; i < 10; i++) { hold(); go(10); } assert.equal(v.liege, 0, 'walls hold'); const man = spawn(G, 0, 'archer', cs[0].x + 2, cs[0].y + 5); cs[0].gar.push(man.id); man.gar = cs[0].id; for (const b of cs) b.hp = stat(G, b).hp * .2; hold(); go(20); assert.equal(man.gar || 0, 0, 'turned out of the ruin'); if (G.byId.has(man.id)) kill(G, man);
+      for (let i = 0; i < 10; i++) { hold(); go(10); } assert.equal(v.liege, 1); for (const u of foes) if (G.byId.has(u.id)) kill(G, u);
+    }
+  }
+});
+test('computer players besiege village castles', () => {
+  const G = mk('rossi', { seed: 2, siege: '1' }); G.P[0].ai = { diff: 'knight' }; initAI(G, G.P[0]); let by = null; while (G.tick < 9000 && !by && !G.over) { step(G); by = G.ev.find(e => e.k === 'join' && G.blds.some(b => b.t === 'keep' && G.P[e.o].ids.includes(b.id)) && e.from !== e.o); G.ev.length = 0; } assert.ok(by, 'a rocca was stormed');
+});
+test('a village burned to the ground can still change hands, but pays nothing', () => {
+  const G = mk('rossi', { seed: 2 }), v = G.P.find(p => p.liege === 1); G.P[1].ai = null; for (const id of v.ids) { const b = G.byId.get(id); if (b) kill(G, b, 0); } for (const u of G.units.slice()) if (u.o === 1 && Math.hypot(u.x - v.start.x, u.y - v.start.y) < 14) kill(G, u, 0);
+  for (let i = 0; i < 4; i++) spawn(G, 0, 'swordsman', v.start.x + i, v.start.y).stance = 1; run(G, 100); assert.equal(v.liege, 0); const paid = v.paid; run(G, 320); assert.equal(v.paid, paid);
 });

@@ -297,4 +297,13 @@ export default {
   "You are watching. The match goes on without you.": "T' ät dré guardär. La partìda la va avanti anca sénsa 'd ti.",
   "Watching: {x}": "A guärdon: {x}",
   "There is no more room to watch.": "A n' gh'é pu pòst par guardär.",
+  "Village castles": "Castéj di paéz",
+  "Surrender with their guards": "I s'rendon col guärdi",
+  "Must be besieged": "I van asediè",
+  "Beat the guards, then batter the castle or tower until it yields. Bring rams.": "Bat il guärdi, pò pica al castél o la tòrra fin ch'i sédon. Pòrta i ariét.",
+  "A village joins whoever beats its guards.": "Un paéz al va con chi bat il so guärdi.",
+  "Village castles must be besieged.": "I castéj di paéz i van asediè.",
+  "The guards of {n} are beaten, but its castle or tower holds. Besiege it!": "Il guärdi 'd {n} j én batùdi, mo al castél o la tòrra al tén dur. Asédia!",
+  "You can choose at set-up whether village castles must be besieged. If so, a village only yields once its guards are beaten and every castle or tower in it is down to a quarter of its strength.": "Prìma 'd la partìda at pól sarnìr se i castéj di paéz i van asediè. Alóra un paéz al céda sól cuand il guärdi j én batùdi e tutt i castéj e il tòrri j én a un cuärt 'd la so fòrsa.",
+  "Yields at {n}": "Al céda a {n}",
 };

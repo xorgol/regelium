@@ -292,4 +292,13 @@ export default {
   "You are watching. The match goes on without you.": "Stai guardando. La partita continua anche senza di te.",
   "Watching: {x}": "Spettatori: {x}",
   "There is no more room to watch.": "Non c'è più posto per guardare.",
+  "Village castles": "Castelli dei villaggi",
+  "Surrender with their guards": "Si arrendono con le guardie",
+  "Must be besieged": "Vanno assediati",
+  "Beat the guards, then batter the castle or tower until it yields. Bring rams.": "Batti le guardie, poi colpisci il castello o la torre finché non cede. Porta gli arieti.",
+  "A village joins whoever beats its guards.": "Un villaggio passa con chi batte le sue guardie.",
+  "Village castles must be besieged.": "I castelli dei villaggi vanno assediati.",
+  "The guards of {n} are beaten, but its castle or tower holds. Besiege it!": "Le guardie di {n} sono battute, ma il castello o la torre resiste. Assedia!",
+  "You can choose at set-up whether village castles must be besieged. If so, a village only yields once its guards are beaten and every castle or tower in it is down to a quarter of its strength.": "Prima della partita puoi scegliere se i castelli dei villaggi vanno assediati. In quel caso un villaggio cede solo quando le guardie sono battute e ogni castello o torre è ridotto a un quarto della sua forza.",
+  "Yields at {n}": "Cede a {n}",
 };

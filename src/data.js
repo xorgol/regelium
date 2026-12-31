@@ -128,9 +128,9 @@ export const COLORS = [
 ];
 
 export const DIFFS = {
-  squire: { name: 'Squire', settlers: 20, first: 780, every: 300, wave: 8, grow: 3, eff: 0.8, desc: 'Gentle. Late, small attacks.' },
-  knight: { name: 'Knight', settlers: 34, first: 560, every: 220, wave: 12, grow: 5, eff: 1, desc: 'A fair fight.' },
-  tyrant: { name: 'Tyrant', settlers: 46, first: 430, every: 170, wave: 16, grow: 7, eff: 1.15, desc: 'Fast, relentless, gathers 15% faster.' },
+  squire: { name: 'Squire', settlers: 20, first: 780, every: 300, wave: 8, grow: 3, eff: 0.8, push: 2, camp: 540, desc: 'Gentle. Late, small attacks.' },
+  knight: { name: 'Knight', settlers: 34, first: 560, every: 220, wave: 12, grow: 5, eff: 1, push: 6, camp: 420, desc: 'A fair fight.' },
+  tyrant: { name: 'Tyrant', settlers: 46, first: 430, every: 170, wave: 16, grow: 7, eff: 1.15, push: 10, camp: 270, desc: 'Fast, relentless, gathers 15% faster.' },
 };
 export const MAPS = {
   greenwood: { name: 'Monte Penna', forest: 0.6, water: 0.0, desc: 'Beech forest of the upper Val Taro' },

@@ -5,6 +5,7 @@ import { SCENS, DIFFS, BLDS, UNITS, TECHS, AGES, CIVS, RES, isMil } from './data
 import { command, setOrder, train, trainBlock, place, spotNear, canPay, countB, findRes, freeFarm, farmerOf, nearestDrop, sovereignOf, ageReady, decree, decreeBlock, swap, rectOf, forNear, hostile, ungarrison } from './sim.js';
 import { rectDist } from './path.js';
 import { rng } from './map.js';
+import { fort } from './scen.js';
 
 export function initAI(G, p) { const d = DIFFS[p.ai.diff]; Object.assign(p.ai, { next: d.first * (.9 + rng(G) * .25), wave: d.wave, mode: 'grow', tgt: -1, n: 0 }); }
 
@@ -84,12 +85,12 @@ export function stepAI(G, p) {
   if (n % 10 === 0 && has('market')) { if (p.res.gold < 100) for (const r of ['wood', 'food', 'stone']) if (p.res[r] > 600) swap(G, p.i, r, false); if (p.res.gold > 700 && p.res.food < 100) swap(G, p.i, 'food', true); }
 
   // --- troops
-  const keepFood = saving ? AGES[p.age + 1].cost.food : 0, lim = Math.max(D.wave + 6, 100 - D.settlers);
+  const keepFood = saving ? AGES[p.age + 1].cost.food : 0, lim = Math.max(D.wave + 6, 100 - D.settlers) * (G.opts.siege && p.i && SCENS[G.opts.scen]?.press ? .65 : 1); // sieges cost a rival fewer men than open raids do, so in the battles it gets fewer
   if (army.length + queued < lim && (now > D.first * .45 || army.length < 4)) for (const b of blds) {
     if (!b.done || b.q.length > (p.res.food > 800 ? 2 : 0) || b.t === 'hall') continue; const rams = army.filter(u => UNITS[u.t].bldOnly || UNITS[u.t].aoe).length;
     const opts = Object.keys(UNITS).filter(k => { const u = UNITS[k]; return u.at === b.t && u.age <= p.age && (!u.civ || u.civ === p.civ) && k !== 'outrider' && !(u.at === 'workshop' && rams >= 2 + p.age * 2) && !(k === 'mender' && army.filter(z => z.t === 'mender').length > 1); });
     if (b.t === 'stable' && p.age === 1 && army.filter(u => u.t === 'outrider').length < 3) opts.push('outrider'); if (!opts.length) continue;
-    const k = opts[(rng(G) * opts.length) | 0], c = p.st[k].cost; if (now < A.rest) break; if ((c.food || 0) + keepFood > p.res.food && keepFood && c.food) continue; train(G, b.id, 'unit', k);
+    const k = opts[(rng(G) * opts.length) | 0], c = p.st[k].cost; if (now < A.lull) break; if ((c.food || 0) + keepFood > p.res.food && keepFood && c.food) continue; train(G, b.id, 'unit', k);
   }
 
   // --- war
@@ -100,14 +101,15 @@ export function stepAI(G, p) {
   if ((intr.length > 1 || hit) && A.mode !== 'war') { const x = intr[0]?.x ?? p.ax, y = intr[0]?.y ?? p.ay; const free = fighters.filter(u => !u.order || u.order.k === 'move'); if (free.length) command(G, free.map(u => u.id), { k: 'amove', x, y }); }
   if (intr.length > 5 && fighters.length < intr.length / 2 && hall) { let k = 8; for (const u of S) if (k && !u.gar && u.order?.k !== 'garrison' && hypot(u.x - intr[0].x, u.y - intr[0].y) < 6 && hall.gar.length < 14) { u.prev = u.order; setOrder(u, { k: 'garrison', id: hall.id }); k--; } }
   else if (!intr.length) for (const b of blds) if (b.gar.length && n % 6 === 0) { const out = b.gar.filter(i => G.byId.get(i).t !== 'sovereign'); if (out.length) { b.gar = b.gar.filter(i => !out.includes(i)); for (const i of out) { const u = G.byId.get(i); u.gar = 0; u.x = b.x + b.s + .5; u.y = b.y + b.s + .5; setOrder(u, u.prev || null); u.prev = null; } } }
+  const rams = () => army.filter(u => !u.gar && !u.order && (UNITS[u.t].bldOnly || UNITS[u.t].aoe));
   function raid() { // the nearest village that is free, or that a rival has left unguarded
     const free = fighters.filter(u => !u.order && u.t !== 'mender'), k = Math.min(14, free.length - (G.opts.scen ? 8 : 0)); if (k < 9) return false; let v = null, bd = SCENS[G.opts.scen]?.press || 60;
-    for (const q of G.P) { if (!q.calm || q.liege === p.i || !(q.liege === undefined ? G.blds.some(b => b.o === q.i) : hostile(G, q.liege, p.i) && q.ids.some(i => G.byId.has(i)))) continue; const d = hypot(q.start.x - hx, q.start.y - hy); if (d < bd) { bd = d; v = q; } }
-    if (!v) return false; A.raid = { v: v.i, ids: free.slice(0, k).map(u => u.id), n: k, end: now + 150 }; return true;
+    for (const q of G.P) { if (!q.calm || q.liege === p.i || !(q.liege === undefined ? G.blds.some(b => b.o === q.i) : hostile(G, q.liege, p.i) && q.ids.some(i => G.byId.has(i)))) continue; if (fort(G, q)?.t === 'keep' && rams().length < 2) continue; const d = hypot(q.start.x - hx, q.start.y - hy); if (d < bd) { bd = d; v = q; } }
+    if (!v) return false; A.raid = { v: v.i, ids: [...free.slice(0, fort(G, G.P[v.i]) ? k + D.push : k), ...(fort(G, G.P[v.i]) ? rams().slice(0, 4) : [])].map(u => u.id), n: fort(G, G.P[v.i]) ? Math.min(k + D.push, free.length) : k, end: now + (fort(G, G.P[v.i]) ? 420 : 150), siege: !!fort(G, G.P[v.i]) }; return true;
   }
   const late = G.opts.spectate && now > 1200; // a match being watched has to come to an end
   const target = q => { const g = G.goal && q.i === 1 && G.goal.ids.map(i => G.byId.get(i)).filter(Boolean).sort((a, c) => hypot(a.x - hx, a.y - hy) - hypot(c.x - hx, c.y - hy))[0]; if (g) return [g.x + 1, g.y + 1, g]; const b = G.blds.filter(z => z.o === q.i && (z.t === 'keep' || z.t === 'hall')).sort((a, c) => (a.t === 'keep' ? 0 : 1) - (c.t === 'keep' ? 0 : 1))[0]; if (b) return [b.x + 2, b.y + 2, b]; const s = sovereignOf(G, q.i), h = s?.gar && G.byId.get(s.gar); return h ? [h.x + 1, h.y + 1, h] : s ? [s.x, s.y, s] : null; };
-  if (A.mode === 'grow' && now > A.next && army.length >= A.wave && !(p.age === 0 && now < D.first * 1.6)) {
+  if (A.mode === 'grow' && now > A.next && !A.raid?.siege && army.length >= A.wave && !(p.age === 0 && now < D.first * 1.6)) {
     const q = late ? foes.sort((a, b) => a.pop - b.pop)[0] : foes.sort((a, b) => hypot(a.start.x - hx, a.start.y - hy) - hypot(b.start.x - hx, b.start.y - hy))[rng(G) < .75 ? 0 : foes.length - 1];
     A.raid = null; A.mode = 'war'; A.tgt = q.i; A.size = army.length; A.troop = army.filter(u => !u.gar).map(u => u.id); A.go = 0; G.ev.push({ e: 'march', o: p.i, to: q.i });
   }
@@ -122,8 +124,14 @@ export function stepAI(G, p) {
     }
   } else if (A.raid) { // out to win a village
     const v = G.P[A.raid.v], T = A.raid.ids.map(i => G.byId.get(i)).filter(Boolean), done = v.liege === p.i;
-    if (done || T.length < A.raid.n * .35 || now > A.raid.end || !(v.liege === undefined ? G.blds.some(b => b.o === v.i) : v.ids.some(i => G.byId.has(i)))) { A.rest = now + (done ? 210 : 270); A.raid = null; if (T.length && !done) command(G, T.map(u => u.id), { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
-    const idle = T.filter(u => !u.order).map(u => u.id); if (!idle.length) return; const foe = v.liege === undefined && (G.units.find(u => u.o === v.i && isMil(u.t)) || G.blds.find(b => b.o === v.i));
+    if (done || T.length < A.raid.n * .35 || now > A.raid.end || !(v.liege === undefined ? G.blds.some(b => b.o === v.i) : v.ids.some(i => G.byId.has(i)))) { A.rest = now + (A.raid.siege ? D.camp : done ? 210 : 270); A.raid = null; if (T.length && !done) command(G, T.map(u => u.id), { k: 'move', x: hx + cos(front) * 8, y: hy + sin(front) * 8 }); return; }
+    if (A.raid.siege && !A.raid.go) { // draw up out of bowshot, and go in together with the rams
+      const d = hypot(hx - v.start.x, hy - v.start.y) || 1, x = v.start.x + (hx - v.start.x) / d * 16, y = v.start.y + (hy - v.start.y) / d * 16; A.raid.set ||= now + 110;
+      if (now > A.raid.set || T.every(u => hypot(u.x - x, u.y - y) < 7)) A.raid.go = 1; else { const l = T.filter(u => !u.order && hypot(u.x - x, u.y - y) > 5); if (l.length) command(G, l.map(u => u.id), { k: 'move', x, y }); return; }
+    }
+    const f = fort(G, v), eng = T.filter(u => !u.order && UNITS[u.t].bldOnly).map(u => u.id); if (eng.length) command(G, eng, f ? { k: 'attack', id: f.id } : { k: 'move', x: v.start.x + 1, y: v.start.y + 3 });
+    const near = f && v.liege !== undefined && T.some(u => hypot(u.x - v.start.x, u.y - v.start.y) < 9);
+    const idle = T.filter(u => !u.order).map(u => u.id); if (!idle.length) return; const foe = near ? f : v.liege === undefined && (G.units.find(u => u.o === v.i && isMil(u.t)) || f || G.blds.find(b => b.o === v.i));
     command(G, idle, foe ? { k: 'attack', id: foe.id } : { k: 'amove', x: v.start.x + 1, y: v.start.y + 3 });
   } else if (n % 7 === 0 && now > D.first * .6 && now > (A.rest || 0) && A.next - now > 45 && !intr.length && raid()) { /* on its way */
   } else if (n % 9 === 0) { const x = hx + cos(front) * 8.5, y = hy + sin(front) * 8.5, away = army.filter(u => !u.order && !u.gar && hypot(u.x - x, u.y - y) > 7); if (away.length) command(G, away.map(u => u.id), { k: 'move', x, y }); }

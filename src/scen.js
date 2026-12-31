@@ -55,13 +55,19 @@ export function village(G, p) {
   const w = whoOf(G, p), s = p.start, f = s.front; Object.assign(p.res, { food: 100, wood: 100, gold: 50, stone: 50 }); town(G, p.i, w.town, 8, 1);
   for (let i = 0; i < 6; i++) spawn(G, p.i, 'settler', s.x + cos(i) * 4, s.y + sin(i) * 4); for (const [t, n] of w.guard) for (let i = 0; i < n; i++) spawn(G, p.i, t, s.x + cos(f) * 6 + i * .8, s.y + sin(f) * 6); G.marks?.push([w.name, s.x - 1, s.y - 1]);
 }
+// with the siege setting on, a village holds out until every castle and tower in it is battered down to a quarter
+export const YIELD = .25, isFort = b => b.t === 'keep' || b.t === 'tower';
+const ours = (p, b) => (p.liege === undefined ? b.o === p.i : b.o === p.liege && p.ids.includes(b.id));
+export const fort = (G, p) => (G.opts.siege ? G.blds.find(b => isFort(b) && ours(p, b) && b.hp > stat(G, b).hp * YIELD) : undefined);
+function holds(G, p, by) { if (p.hold !== by) { p.hold = by; G.ev.push({ e: 'news', k: 'fort', o: p.i, by }); } } // say so once
 // a village and all its people change sides; to === p.i sets it free again
 export function handOver(G, p, to) {
   const from = p.liege ?? p.i; if (p.liege === undefined) { p.ids = G.blds.filter(b => b.o === p.i).map(b => b.id); p.folk = G.units.filter(u => u.o === p.i).map(u => u.id); }
   for (const id of p.ids) { const b = G.byId.get(id); if (b?.o === from) { ungarrison(G, id); b.q = []; b.rally = null; } }
   for (const id of [...p.ids, ...p.folk]) { const e = G.byId.get(id); if (e?.o !== from) continue; const m = stat(G, e).hp; e.o = to; e.hp = Math.max(1, e.hp / m * stat(G, e).hp); if (e.k === 'u' && e.order?.k !== 'farm') setOrder(e, null); }
   if (to === p.i) { delete p.liege; delete p.last; p.mad = {}; } else { p.liege = to; p.paid = G.tick; G.ev.push({ e: 'news', k: 'join', o: p.i, to, from }); }
-  p.near = 0; recount(G);
+  if (G.opts.siege) for (const id of p.ids) { const b = G.byId.get(id); if (b && isFort(b)) b.hp = Math.max(b.hp, stat(G, b).hp * .5); } // the new garrison props up the walls
+  p.near = 0; delete p.hold; recount(G);
 }
 const LEVY = 900; // ticks between levies
 function muster(G, p, b) { // in the battles a village also sends its lord men, never more than six at a time
@@ -70,17 +76,19 @@ function muster(G, p, b) { // in the battles a village also sends its lord men, 
   const s = p.start; for (const [t, n] of w) for (let i = 0; i < n; i++) p.men.push(spawn(G, p.liege, t, s.x + cos(s.front) * 6 + i, s.y + sin(s.front) * 6).id); recount(G); G.ev.push({ e: 'news', k: 'levy', o: p.i, to: p.liege, x: b.x, y: b.y });
 }
 function held(G, p) { // it pays its lord, and falls to foes who stand in it unopposed
-  const s = p.start, home = p.ids.map(i => G.byId.get(i)).filter(b => b?.o === p.liege && b.t !== 'farm'); if (!home.length) return;
-  if (G.tick - p.paid >= PAY) { p.paid = G.tick; const w = whoOf(G, p).pays, q = G.P[p.liege]; let n = 0; for (const r in w) { q.res[r] += w[r]; n += w[r]; } G.ev.push({ e: 'pay', o: p.liege, x: home[0].x + 1, y: home[0].y + 1, n }); }
-  muster(G, p, home[0]);
+  const s = p.start, home = p.ids.map(i => G.byId.get(i)).filter(b => b?.o === p.liege && b.t !== 'farm'); // a village burned to the ground pays nothing, but can still be taken
+  if (home.length && G.tick - p.paid >= PAY) { p.paid = G.tick; const w = whoOf(G, p).pays, q = G.P[p.liege]; let n = 0; for (const r in w) { q.res[r] += w[r]; n += w[r]; } G.ev.push({ e: 'pay', o: p.liege, x: home[0].x + 1, y: home[0].y + 1, n }); }
+  if (home.length) muster(G, p, home[0]);
   const men = {}; for (const u of G.units) if (isMil(u.t) && (u.gar ? p.ids.includes(u.gar) : hypot(u.x - s.x, u.y - s.y) < 10)) men[u.o] = (men[u.o] || 0) + 1;
   let by = -1; for (const o in men) if (+o !== p.liege && men[o] >= 3 && hostile(G, +o, p.liege) && (by < 0 || men[o] > men[by])) by = +o;
-  if (by < 0 || men[p.liege]) { p.near = 0; return; }
+  if (by < 0) { p.near = 0; delete p.hold; return; } const f = fort(G, p);
+  if (G.opts.siege) for (const id of p.ids) { const b = G.byId.get(id); if (b?.gar?.length && isFort(b) && b.o === p.liege && b.hp <= stat(G, b).hp * YIELD) ungarrison(G, id); } // nobody can hide in a ruin
+  if (men[p.liege] || f) { p.near = 0; if (f && !men[p.liege]) holds(G, p, by); return; }
   if (!p.near) G.ev.push({ e: 'news', k: 'losing', o: p.i, to: by, from: p.liege }); if (++p.near > 6) handOver(G, p, by);
 }
 export function stepVillage(G, p) { // tend the fields, and defend them if someone breaks the peace
   if (p.liege !== undefined) return held(G, p);
-  const by = p.last ?? Object.keys(p.mad || {})[0]; if (by !== undefined && G.P[by].alive && !G.units.some(u => u.o === p.i && isMil(u.t)) && G.blds.some(b => b.o === p.i)) return handOver(G, p, +by);
+  const by = p.last ?? Object.keys(p.mad || {})[0]; if (by !== undefined && G.P[by].alive && !G.units.some(u => u.o === p.i && isMil(u.t)) && G.blds.some(b => b.o === p.i)) { if (!fort(G, p)) return handOver(G, p, +by); holds(G, p, +by); }
   const s = p.start, foes = []; if (p.mad) forNear(G, s.x, s.y, 13, u => { if (hostile(G, u.o, p.i)) foes.push(u); });
   const men = []; for (const u of G.units) { if (u.o !== p.i || u.order || u.gar) continue; if (u.t === 'settler') { const f = freeFarm(G, p.i, s.x, s.y, 14); if (f) { f.wkr = u.id; setOrder(u, { k: 'farm', id: f.id }); } } else if (foes.length || hypot(u.x - s.x, u.y - s.y) > 9) men.push(u.id); }
   if (men.length) command(G, men, foes.length ? { k: 'amove', x: foes[0].x, y: foes[0].y } : { k: 'move', x: s.x + cos(s.front) * 6, y: s.y + sin(s.front) * 6 });
@@ -94,7 +102,7 @@ export function stepScen(G) {
   const theirs = G.P.filter(p => p.liege === 1).length; if (G.tick % 600 === 0 && !g.hunt) for (const r of RES) foe.res[r] += r === 'stone' ? 0 : (20 + hard * 12) * (1 + theirs); // supplies from Cremona
   if (G.tick % 2400 === 0) { const ok = G.P.some((p, i) => SCENS.siege.who[i]?.boats && p.liege === 0) || G.P.length < 3; if (ok) { G.P[0].res.food += 300; G.P[0].res.gold += 120; } G.ev.push({ e: 'news', k: ok ? 'boats' : 'noboats' }); }
   if (!g.hunt && G.tick >= g.end * .7) { // Frederick rides off to hunt, a feint draws off more men, and the camp is weak
-    g.hunt = 1; foe.ai.next = G.tick / 10 + 300; foe.ai.rest = G.tick / 10 + 240; for (const b of G.blds) if (b.o === 1) b.q = b.q.filter(q => q.kind !== 'unit' || !isMil(q.key)); foe.ai.mode = 'grow'; foe.ai.troop = []; for (const b of G.blds) if (b.o === 1 && b.gar.length) ungarrison(G, b.id);
+    g.hunt = 1; foe.ai.next = G.tick / 10 + 300; foe.ai.lull = G.tick / 10 + 240; for (const b of G.blds) if (b.o === 1) b.q = b.q.filter(q => q.kind !== 'unit' || !isMil(q.key)); foe.ai.mode = 'grow'; foe.ai.troop = []; for (const b of G.blds) if (b.o === 1 && b.gar.length) ungarrison(G, b.id);
     let odd = 0; for (const u of G.units.filter(u => u.o === 1 && u.t !== 'settler' && (['lancer', 'mountbow', 'outrider'].includes(u.t) || odd++ % 4))) { G.byId.delete(u.id); G.units.splice(G.units.indexOf(u), 1); }
     for (const u of G.units) if (u.o === 1 && u.t !== 'settler' && u.order) u.order = null; recount(G); for (const r of RES) foe.res[r] = Math.min(foe.res[r], 150); for (let i = 0; i < 18; i++) spawn(G, 0, i > 14 ? 'ram' : i % 3 ? 'spearman' : 'swordsman', 77 + i % 6, 92 + (i / 6 | 0)); // the whole town turns out at the west gate
     recount(G); G.ev.push({ e: 'news', k: 'hunt' }); // the war chest travels with him

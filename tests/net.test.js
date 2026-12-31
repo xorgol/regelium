@@ -63,3 +63,6 @@ test('a watcher who falls silent gives up the place and can come back', () => {
   const r = room(1), a = seat(r, 'Eva'); for (let i = 0; i < 6; i++) flush(r.net); r.host.start(5); r.run(60); a.lost = () => { }; const pump = a.pump; a.pump = () => { }; r.run(100); assert.equal(r.host.watchers.length, 1); r.run(80); assert.equal(r.host.watchers.length, 0); assert.ok(r.host.G.tick > 200);
   a.pump = pump; wire(r.host, a, r.net); r.run(200); settle(r); assert.equal(r.host.watchers.length, 1); assert.equal(checksum(a.G), checksum(r.host.G));
 });
+test('the siege setting reaches everyone in the room and the match', () => {
+  const r = room(1); r.host.set('map', 'province'); r.host.set('siege', '1'); for (let i = 0; i < 6; i++) flush(r.net); assert.equal(r.log[1].lobby.siege, '1'); r.host.start(3); r.run(20); assert.equal(r.guests[0].G.opts.siege, '1'); assert.equal(r.host.G.opts.siege, '1');
+});
