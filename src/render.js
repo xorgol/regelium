@@ -3,7 +3,7 @@ import { stat, center } from './sim.js';
 import { TW, TH, INK, VELLUM, LEAF, unitSprite, bldSprite, treeSprite, resSprite, peakSprite, wildSprite, carcass, stump } from './art.js';
 import { VIEWS, toGrid } from './geo.js';
 import { WATER, SAND, MEADOW, EARTH, PEAK } from './map.js';
-const CH = 12, CS = 1.5;
+const CH = 12, LEVELS = [.75, 1, 1.5]; // ground patches: tiles a side, and how sharply they can be drawn
 const h2 = (x, y, s = 0) => { let t = Math.imul(x * 374761393 + y * 668265263 + s * 982451653 | 0, 1274126177); t ^= t >>> 13; t = Math.imul(t, 1103515245); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 export const iso = (x, y) => [(x - y) * TW / 2, (x + y) * TH / 2];
 export const uniso = (a, b) => [(a / (TW / 2) + b / (TH / 2)) / 2, (b / (TH / 2) - a / (TW / 2)) / 2];
@@ -12,7 +12,7 @@ const FLAT = ['#aebb7c', '#bcc07a', '#c0a673', '#7fa9b3', '#d9c795', '#8f8a78'];
 export class View {
   constructor(cv, mini) { this.cv = cv; this.g = cv.getContext('2d', { alpha: false }); this.mini = mini; this.mg = mini.getContext('2d'); this.cam = { x: 0, y: 0, z: 1 }; this.fx = []; this.stumps = []; this.pings = []; this.resize(); }
   attach(G) {
-    this.G = G; const n = G.n, v = VIEWS[MAPS[G.opts.map]?.view], at = v && toGrid(v, n); this.names = v && n !== MAPS[G.opts.map].n ? [] : v ? [...v.marks.map(([k, ...q]) => [k, ...at(q), 0]), ...v.rivers.map(([k, ...q]) => [k, ...at(q), 1]), ...(G.marks || []).map(m => [...m, 0])] : []; this.chunks = new Map(); this.fx = []; this.stumps = []; this.pings = [];
+    this.G = G; const n = G.n, v = VIEWS[MAPS[G.opts.map]?.view], at = v && toGrid(v, n); this.names = v && n !== MAPS[G.opts.map].n ? [] : v ? [...v.marks.map(([k, ...q]) => [k, ...at(q), 0]), ...v.rivers.map(([k, ...q]) => [k, ...at(q), 1]), ...(G.marks || []).map(m => [...m, 0])] : []; this.chunks = new Map(); this.base = new Map(); this.fx = []; this.stumps = []; this.pings = [];
     const mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
     this.fog = mk(); this.fg = this.fog.getContext('2d'); this.fd = this.fg.createImageData(n, n); this.fv = new Float32Array(n * n).fill(1);
     for (let i = 0; i < n * n; i++) if (G.human < 0 || G.over) this.fv[i] = 0;
@@ -26,10 +26,23 @@ export class View {
   toScreen(x, y) { const [a, b] = iso(x, y), c = this.cam; return [(a - c.x) * c.z + this.w / 2, (b - c.y) * c.z + this.h / 2]; }
   zoom(f, sx = this.w / 2, sy = this.h / 2) { const c = this.cam, z = Math.max(.35, Math.min(1.8, c.z * f)), k = 1 / c.z - 1 / z; c.x += (sx - this.w / 2) * k; c.y += (sy - this.h / 2) * k; c.z = z; this.clamp(); }
 
-  chunk(cx, cy) {
-    const k = cy * 100 + cx; let c = this.chunks.get(k); if (c) { this.chunks.delete(k); this.chunks.set(k, c); return c; }
-    if (this.made++ > 1) return null; if (this.chunks.size > 26) this.chunks.delete(this.chunks.keys().next().value);
-    const G = this.G, n = G.n, w = CH * TW + 8, h = CH * TH + 8; c = document.createElement('canvas'); c.width = w * CS; c.height = h * CS; const g = c.getContext('2d');
+  // The whole map is kept as light patches; sharper ones are kept for what is on
+  // screen, however much that is, plus a few spare.
+  ground(L, R, T, B, k) {
+    const { g, G } = this, n = G.n, lv = k <= .8 ? 0 : k <= 1.1 ? 1 : 2, all = [], seen = [], t0 = performance.now(); let made = 0;
+    for (let cy = 0; cy * CH < n; cy++) for (let cx = 0; cx * CH < n; cx++) { const [a, b] = iso(cx * CH, cy * CH), q = { cx, cy, a, b, id: cy * 100 + cx }; all.push(q); if (a + CH * 32 >= L && a - CH * 32 <= R && b + CH * 32 >= T && b <= B) seen.push(q); }
+    const may = () => made < 2 || performance.now() - t0 < 7, light = q => { made++; const c = this.patch(q.cx, q.cy, LEVELS[0]); this.base.set(q.id, c); return c; };
+    for (const q of seen) {
+      let c = this.base.get(q.id); if (!c && may()) c = light(q);
+      if (lv && c) { const key = lv * 1e4 + q.id; let f = this.chunks.get(key); if (f) this.chunks.delete(key); else if (may()) { made++; f = this.patch(q.cx, q.cy, LEVELS[lv]); } if (f) { this.chunks.set(key, f); c = f; } }
+      if (c) g.drawImage(c, q.a - CH * 32 - 4, q.b - 4, CH * TW + 8, CH * TH + 8);
+      else { g.fillStyle = FLAT[0]; g.beginPath(); g.moveTo(q.a, q.b); g.lineTo(q.a + CH * 32, q.b + CH * 16); g.lineTo(q.a, q.b + CH * 32); g.lineTo(q.a - CH * 32, q.b + CH * 16); g.fill(); }
+    }
+    if (!made) { const q = all.find(z => !this.base.has(z.id)); if (q) light(q); } // the rest of the map, one a frame
+    for (const key of this.chunks.keys()) { if (this.chunks.size <= Math.max(24, seen.length + 4)) break; this.chunks.delete(key); }
+  }
+  patch(cx, cy, CS) {
+    const G = this.G, n = G.n, w = CH * TW + 8, h = CH * TH + 8, c = document.createElement('canvas'); c.width = w * CS; c.height = h * CS; const g = c.getContext('2d');
     g.scale(CS, CS); g.translate(CH * TW / 2 + 4, 4); const x0 = cx * CH, y0 = cy * CH, X1 = Math.min(n, x0 + CH) - x0, Y1 = Math.min(n, y0 + CH) - y0;
     const pt = (x, y) => iso(x, y); g.beginPath(); const e = .03; [[-e, -e], [X1 + e, -e], [X1 + e, Y1 + e], [-e, Y1 + e]].forEach((p, i) => { const [a, b] = pt(...p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.clip();
     g.fillStyle = FLAT[0]; g.fillRect(-w, -8, w * 2, h + 16);
@@ -45,7 +58,7 @@ export class View {
       if (t === MEADOW && k2 < .3) for (let i = 0; i < 3; i++) { g.fillStyle = ['#c93a22', '#fbf3da', '#2d55b0', '#e3b23c'][(j * 40 | 0) % 4]; g.beginPath(); g.arc(a - 12 + i * 11, b + (h2(x, y, i + 9) - .5) * 16, 1.7, 0, 7); g.fill(); g.lineWidth = .5; g.stroke(); }
       if (t === EARTH && j < .3) { g.globalAlpha = .4; g.lineWidth = 1; g.beginPath(); g.arc(px, py, 2.2, 3.1, 6.2); g.stroke(); g.globalAlpha = 1; }
     });
-    this.chunks.set(k, c); return c;
+    return c;
   }
   fogStep(now) {
     const G = this.G, d = this.fd.data, v = this.fv, all = G.human < 0 || G.over || !G.P[G.human].alive;
@@ -75,10 +88,10 @@ export class View {
   miniToWorld(px, py) { const n = this.G.n, W = this.mini.clientWidth, H = this.mini.clientHeight, a = (px - W / 2) / (W / (2 * n)), b = py / (H / (2 * n)); return [(a + b) / 2, (b - a) / 2]; }
 
   draw(ui, al, now) {
-    const { g, G, cam: c } = this, n = G.n, k = c.z * this.dpr, ox = this.cv.width / 2 - c.x * k, oy = this.cv.height / 2 - c.y * k; this.made = 0;
+    const { g, G, cam: c } = this, n = G.n, k = c.z * this.dpr, ox = this.cv.width / 2 - c.x * k, oy = this.cv.height / 2 - c.y * k;
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e3d2a8'; g.fillRect(0, 0, this.cv.width, this.cv.height); g.setTransform(k, 0, 0, k, ox, oy); g.imageSmoothingEnabled = true;
     const L = c.x - this.w / 2 / c.z, R = c.x + this.w / 2 / c.z, T = c.y - this.h / 2 / c.z, B = c.y + this.h / 2 / c.z;
-    for (let cy = 0; cy * CH < n; cy++) for (let cx = 0; cx * CH < n; cx++) { const [a, b] = iso(cx * CH, cy * CH); if (a + CH * 32 < L || a - CH * 32 > R || b + CH * 32 < T || b > B) continue; const s = this.chunk(cx, cy); if (s) g.drawImage(s, a - CH * 32 - 4, b - 4, s.width / CS, s.height / CS); else { g.fillStyle = FLAT[0]; g.beginPath(); g.moveTo(a, b); g.lineTo(a + CH * 32, b + CH * 16); g.lineTo(a, b + CH * 32); g.lineTo(a - CH * 32, b + CH * 16); g.fill(); } }
+    this.ground(L, R, T, B, k);
     g.setTransform(32 * k, 16 * k, -32 * k, 16 * k, ox, oy); g.drawImage(this.fog, 0, 0); g.setTransform(k, 0, 0, k, ox, oy);
     if (!(G.human < 0 || G.over || !G.P[G.human].alive)) this.sightLine(L, R, T, B);
     const edge = (o, w, col) => { g.beginPath();[[-o, -o], [n + o, -o], [n + o, n + o], [-o, n + o]].forEach((p, i) => { const q = iso(...p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.lineWidth = w; g.strokeStyle = col; g.stroke(); }; edge(.12, 9, INK); edge(.12, 5, LEAF); edge(.7, 2, INK);
